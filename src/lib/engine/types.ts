@@ -1,6 +1,5 @@
 import type {
   ModelClass,
-  ModelSpec,
   Provider,
   QualityRequirement,
   QualityTier,
