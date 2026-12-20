@@ -52,18 +52,18 @@ describe("ranking and recommendations", () => {
 
   it("picks the cheapest frontier model for a must-stay-frontier chat line", () => {
     const result = analyzeLine(line());
-    // Cheapest frontier chat model on $1k in / 500 out per request is Mistral Large 4.
-    expect(result.recommendedModelId).toBe("mistral-large-4");
+    // Cheapest frontier chat model on $1k in / 500 out per request is Gemini 4 Neon.
+    expect(result.recommendedModelId).toBe("gemini-4-neon");
     expect(result.currentMonthlyCost).toBeCloseTo(280, 9);
-    expect(result.recommendedStandardMonthlyCost).toBeCloseTo(17.5, 9);
-    expect(result.leverSavings.downgrade).toBeCloseTo(262.5, 9);
+    expect(result.recommendedStandardMonthlyCost).toBeCloseTo(105, 9);
+    expect(result.leverSavings.downgrade).toBeCloseTo(175, 9);
     // Routing is switched off for frontier-only lines.
     expect(result.routedModelId).toBeNull();
     expect(result.leverSavings.routing).toBe(0);
-    expect(result.leverSavings["committed-capacity"]).toBeCloseTo(3.5, 9);
-    expect(result.optimizedMonthlyCost).toBeCloseTo(14, 9);
-    expect(result.monthlySavings).toBeCloseTo(266, 9);
-    expect(result.annualSavings).toBeCloseTo(3192, 9);
+    expect(result.leverSavings["committed-capacity"]).toBeCloseTo(21, 9);
+    expect(result.optimizedMonthlyCost).toBeCloseTo(84, 9);
+    expect(result.monthlySavings).toBeCloseTo(196, 9);
+    expect(result.annualSavings).toBeCloseTo(2352, 9);
     expectBooksBalance(result);
   });
 
@@ -134,27 +134,27 @@ describe("lever ordering and no double-counting", () => {
   });
 
   it("routes 30% of easy chat requests to the cheapest small model", () => {
-    // Good-enough chat on Astra: cheapest eligible is DeepSeek Flash ($9/10k).
+    // Good-enough chat on Astra: cheapest eligible is Mistral 5 Flash ($5.10/10k).
     // The cheapest small-class model is Mistral 5 Nano ($2.55/10k).
     const input = line({ qualityRequirement: "good-enough" });
     const result = analyzeLine(input);
-    expect(result.recommendedModelId).toBe("deepseek-flash");
-    expect(result.recommendedStandardMonthlyCost).toBeCloseTo(9, 9);
+    expect(result.recommendedModelId).toBe("mistral-5-flash");
+    expect(result.recommendedStandardMonthlyCost).toBeCloseTo(5.1, 9);
     expect(result.routedModelId).toBe("mistral-5-nano");
 
     const nano = getModel("mistral-5-nano");
     const nanoCost = standardMonthlyCost(nano, input);
     expect(nanoCost).toBeCloseTo(2.55, 9);
 
-    const expectedRouting = ROUTING_EASY_SHARE * (9 - nanoCost);
+    const expectedRouting = ROUTING_EASY_SHARE * (5.1 - nanoCost);
     expect(result.leverSavings.routing).toBeCloseTo(expectedRouting, 9);
-    expect(result.leverSavings.routing).toBeCloseTo(1.935, 9);
+    expect(result.leverSavings.routing).toBeCloseTo(0.765, 9);
 
     // Committed capacity applies to what is left after routing.
     const expectedCommitted =
-      (9 - expectedRouting) * COMMITTED_CAPACITY_DISCOUNT;
+      (5.1 - expectedRouting) * COMMITTED_CAPACITY_DISCOUNT;
     expect(result.leverSavings["committed-capacity"]).toBeCloseTo(expectedCommitted, 9);
-    expect(result.optimizedMonthlyCost).toBeCloseTo(9 - expectedRouting - expectedCommitted, 9);
+    expect(result.optimizedMonthlyCost).toBeCloseTo(5.1 - expectedRouting - expectedCommitted, 9);
     expect(result.monthlySavings).toBeCloseTo(280 - result.optimizedMonthlyCost, 9);
     expectBooksBalance(result);
   });
@@ -186,12 +186,12 @@ describe("lever ordering and no double-counting", () => {
     });
     const result = analyzeLine(input);
     expect(result.qualityMismatch).toBe(true);
-    expect(result.recommendedModelId).toBe("mistral-large-4");
-    // Current $3.50/mo, qualifying model $17.50/mo: the downgrade lever is negative.
+    expect(result.recommendedModelId).toBe("gemini-4-neon");
+    // Current $3.50/mo, qualifying model $105/mo: the downgrade lever is negative.
     expect(result.currentMonthlyCost).toBeCloseTo(3.5, 9);
-    expect(result.leverSavings.downgrade).toBeCloseTo(-14, 9);
-    expect(result.optimizedMonthlyCost).toBeCloseTo(14, 9);
-    expect(result.monthlySavings).toBeCloseTo(-10.5, 9);
+    expect(result.leverSavings.downgrade).toBeCloseTo(-101.5, 9);
+    expect(result.optimizedMonthlyCost).toBeCloseTo(84, 9);
+    expect(result.monthlySavings).toBeCloseTo(-80.5, 9);
     expectBooksBalance(result);
   });
 

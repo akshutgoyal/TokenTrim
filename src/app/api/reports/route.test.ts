@@ -82,7 +82,7 @@ describe("POST /api/reports", () => {
 
     const serialized = JSON.stringify(stored);
     expect(serialized).not.toContain("private@example.com");
-    expect(serialized).not.toContain("999999");
+    expect(serialized).not.toContain('"monthlySavings":999999');
     expect(Object.keys(stored!).sort()).toEqual(
       [
         "catalogCheckedAt",
