@@ -57,6 +57,12 @@ export const QUALITY_TIER_RANK: Record<QualityTier, number> = {
   small: 3,
 };
 
+export const QUALITY_TIER_LABELS: Record<QualityTier, string> = {
+  frontier: "Frontier",
+  mid: "Mid-tier",
+  small: "Small",
+};
+
 /** What the user told us about quality needs for a workload line. */
 export const QUALITY_REQUIREMENTS = [
   "must-stay-frontier",
