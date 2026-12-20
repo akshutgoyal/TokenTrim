@@ -16,8 +16,16 @@ export const workloadLineSchema = z
     id: z.string().trim().min(1).max(64),
     provider: z.enum(PROVIDERS),
     modelId: z.string().trim().min(1).max(80),
-    requestsPerMonth: z.number().int().min(0).max(MAX_REQUESTS_PER_MONTH),
-    inputTokensPerRequest: z.number().int().min(0).max(MAX_TOKENS_PER_REQUEST),
+    requestsPerMonth: z
+      .number()
+      .int()
+      .min(1, "Enter at least 1 request per month.")
+      .max(MAX_REQUESTS_PER_MONTH),
+    inputTokensPerRequest: z
+      .number()
+      .int()
+      .min(1, "Enter at least 1 input token per request.")
+      .max(MAX_TOKENS_PER_REQUEST),
     outputTokensPerRequest: z.number().int().min(0).max(MAX_TOKENS_PER_REQUEST),
     taskType: z.enum(TASK_TYPES),
     qualityRequirement: z.enum(QUALITY_REQUIREMENTS),
@@ -50,6 +58,10 @@ export const workloadSchema = z.object({
     .max(MAX_WORKLOAD_LINES, `At most ${MAX_WORKLOAD_LINES} workload lines`),
 });
 
+/** Request body for POST /api/reports. The server recomputes the results. */
+export const createReportRequestSchema = z.object({ workload: workloadSchema });
+
+export type CreateReportRequestInput = z.input<typeof createReportRequestSchema>;
 export type WorkloadLineInput = z.input<typeof workloadLineSchema>;
 export type WorkloadLineParsed = z.output<typeof workloadLineSchema>;
 export type WorkloadInput = z.input<typeof workloadSchema>;

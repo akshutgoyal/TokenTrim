@@ -33,8 +33,15 @@ describe("workload schema", () => {
       false,
     );
     expect(workloadLineSchema.safeParse(validLine({ requestsPerMonth: -5 })).success).toBe(false);
+    expect(workloadLineSchema.safeParse(validLine({ requestsPerMonth: 0 })).success).toBe(false);
+    expect(workloadLineSchema.safeParse(validLine({ inputTokensPerRequest: 0 })).success).toBe(
+      false,
+    );
     expect(workloadLineSchema.safeParse(validLine({ outputTokensPerRequest: 1.5 })).success).toBe(
       false,
+    );
+    expect(workloadLineSchema.safeParse(validLine({ outputTokensPerRequest: 0 })).success).toBe(
+      true,
     );
     expect(workloadSchema.safeParse({ lines: [] }).success).toBe(false);
 

@@ -90,12 +90,23 @@ describe("intake result schema (LLM structured output)", () => {
         lines: [validLine({ inferredFields: ["notAField"] })],
       }).success,
     ).toBe(false);
-    expect(intakeResultSchema.safeParse({ lines: [] }).success).toBe(false);
+    expect(
+      intakeResultSchema.safeParse({ lines: [validLine({ requestsPerMonth: 0 })] })
+        .success,
+    ).toBe(false);
     expect(intakeResultSchema.safeParse(null).success).toBe(false);
     expect(intakeResultSchema.safeParse({ lines: "nope" }).success).toBe(false);
 
     const tooMany = Array.from({ length: MAX_INTAKE_LINES + 1 }, () => validLine());
     expect(intakeResultSchema.safeParse({ lines: tooMany }).success).toBe(false);
+  });
+
+  it("accepts an empty lines array so the route can report 'no workload found'", () => {
+    const parsed = intakeResultSchema.safeParse({ lines: [], summary: "No usage described." });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.lines).toEqual([]);
+    }
   });
 
   it("validates the intake request description length", () => {

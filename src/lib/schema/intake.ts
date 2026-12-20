@@ -38,15 +38,26 @@ export const intakeLineSchema = z
   .object({
     provider: z.enum(PROVIDERS),
     modelId: z.string().trim().min(1).max(80),
-    requestsPerMonth: z.number().int().min(0).max(MAX_REQUESTS_PER_MONTH),
-    inputTokensPerRequest: z.number().int().min(0).max(MAX_TOKENS_PER_REQUEST),
+    requestsPerMonth: z
+      .number()
+      .int()
+      .min(1, "requestsPerMonth must be at least 1")
+      .max(MAX_REQUESTS_PER_MONTH),
+    inputTokensPerRequest: z
+      .number()
+      .int()
+      .min(1, "inputTokensPerRequest must be at least 1")
+      .max(MAX_TOKENS_PER_REQUEST),
     outputTokensPerRequest: z.number().int().min(0).max(MAX_TOKENS_PER_REQUEST),
     taskType: z.enum(TASK_TYPES),
     qualityRequirement: z.enum(QUALITY_REQUIREMENTS),
     repeatedPrefixShare: z.number().min(0).max(1),
     batchEligibleShare: z.number().min(0).max(1),
     label: z.string().trim().max(80).optional(),
-    inferredFields: z.array(z.enum(INFERABLE_FIELDS)).max(INFERABLE_FIELDS.length).default([]),
+    inferredFields: z
+      .array(z.enum(INFERABLE_FIELDS))
+      .max(INFERABLE_FIELDS.length)
+      .default([]),
     assumptions: z.array(z.string().trim().min(1).max(240)).max(6).default([]),
   })
   .superRefine((line, ctx) => {
@@ -62,17 +73,20 @@ export const intakeLineSchema = z
     if (model.provider !== line.provider) {
       ctx.addIssue({
         code: "custom",
-        path: ["modelId"],
+        path: ["provider"],
         message: `${model.name} is not offered by provider "${line.provider}"`,
       });
     }
   });
 
-/** Full structured-output contract for the plain-English intake LLM call. */
+/**
+ * Full structured-output contract for the plain-English intake LLM call.
+ * An empty `lines` array is schema-valid so the route can tell "the model
+ * found no workload" apart from "the model returned malformed data".
+ */
 export const intakeResultSchema = z.object({
   lines: z
     .array(intakeLineSchema)
-    .min(1, "At least one workload line is required")
     .max(MAX_INTAKE_LINES, `At most ${MAX_INTAKE_LINES} workload lines`),
   summary: z.string().trim().max(400).optional(),
 });
