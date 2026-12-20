@@ -27,6 +27,8 @@ const FALLBACK_HINTS: Record<string, string> = {
     "You’ve hit the intake rate limit for now. Wait a few minutes and try again, or use the manual form below.",
   invalid_ai_output:
     "The AI returned data that didn’t pass our schema checks, so we didn’t use it. Your description is saved — try again or enter the numbers manually below.",
+  no_workload_found:
+    "We couldn’t find an LLM workload in that description. Add the model, rough request volume or task — or enter it manually below.",
   ai_timeout:
     "The AI intake timed out. Your description is saved — try again or enter the numbers manually below.",
   ai_error:

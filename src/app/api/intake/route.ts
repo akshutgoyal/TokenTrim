@@ -65,10 +65,13 @@ export async function POST(request: Request): Promise<NextResponse> {
   const description = parsed.data.description;
 
   if (!config.llmEnabled) {
+    const disabledByFlag = process.env.LLM_ENABLED === "false";
     return jsonError(
       503,
-      "ai_unavailable",
-      "Plain-English intake is not configured on this deployment.",
+      disabledByFlag ? "ai_disabled" : "ai_unavailable",
+      disabledByFlag
+        ? "Plain-English intake is switched off on this deployment."
+        : "Plain-English intake is not configured on this deployment.",
     );
   }
 

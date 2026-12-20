@@ -312,12 +312,14 @@ export function ReportActions({ result }: { result: ReportResult }) {
               </>
             ) : (
               <>
-                Our model finds only {isNearZero ? "practically no" : formatUsd(savings)}
+                Our model finds only{" "}
+                {isNearZero ? "practically no" : formatUsd(savings)}
                 {isNearZero ? " savings" : "/mo"} (
-                {formatPercent(totals.savingsRate)}) here — under the $50/month
-                line where we think a material cut is hiding. We won’t pad the
-                number. The levers above show the little that remains; the best
-                next move is a provider price drop, so we’ll watch for you.
+                {formatPercent(totals.savingsRate)}) here — below the
+                $50/month bar where a saving is worth acting on. We won’t pad
+                the number. The levers above already count everything we can
+                see, so the best next move is a provider price drop — we’ll
+                watch for you.
               </>
             )}
           </p>

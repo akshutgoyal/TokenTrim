@@ -258,7 +258,7 @@ describe("POST /api/intake — input validation, AI toggles and abuse limits", (
     vi.stubEnv("LLM_ENABLED", "false");
     const disabled = await postIntake(VALID_BODY);
     expect(disabled.status).toBe(503);
-    expect((await readError(disabled)).code).toBe("ai_unavailable");
+    expect((await readError(disabled)).code).toBe("ai_disabled");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

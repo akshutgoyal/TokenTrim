@@ -181,7 +181,9 @@ function LineCard({ line, index, canRemove, fieldErrors }: LineCardProps) {
       : "no cache pricing"
   } · ${
     price.batchSupported
-      ? `batch ${formatUsd(price.batchInputPerM, { decimals: 3 })} in`
+      ? `batch ${formatUsd(price.batchInputPerM, {
+          decimals: price.batchInputPerM < 0.1 ? 3 : 2,
+        })} in`
       : "no batch discount"
   }`;
 

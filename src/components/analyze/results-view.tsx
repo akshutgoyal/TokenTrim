@@ -351,7 +351,7 @@ export function ResultsView({ result, afterHeadline }: ResultsViewProps) {
           </h3>
           <p className="text-xs text-muted">
             {lines.length} {lines.length === 1 ? "line" : "lines"} · ranked
-            against {`"`}the cheapest model that meets your quality bar{`"`}
+            against “the cheapest model that meets your quality bar”
           </p>
         </div>
         <div className="space-y-4">

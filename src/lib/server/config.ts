@@ -52,9 +52,11 @@ export function getConfig(): ServerConfig {
   return {
     openaiApiKey,
     openaiBaseUrl: trimTrailingSlash(
-      process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1",
+      (process.env.OPENAI_BASE_URL ?? "").trim() ||
+        "https://api.openai.com/v1",
     ),
-    intakeModel: (process.env.INTAKE_MODEL ?? DEFAULT_INTAKE_MODEL).trim(),
+    intakeModel:
+      (process.env.INTAKE_MODEL ?? "").trim() || DEFAULT_INTAKE_MODEL,
     llmEnabled: process.env.LLM_ENABLED !== "false" && openaiApiKey.length > 0,
     llmDailyBudgetUsd: resolveDailyBudget(),
     supabaseUrl: trimTrailingSlash(
@@ -74,12 +76,13 @@ export function getConfig(): ServerConfig {
       ""
     ).trim(),
     resendApiKey: (process.env.RESEND_API_KEY ?? "").trim(),
-    emailFrom: (
-      process.env.EMAIL_FROM ?? "TokenTrim <onboarding@resend.dev>"
-    ).trim(),
+    emailFrom:
+      (process.env.EMAIL_FROM ?? "").trim() ||
+      "TokenTrim <onboarding@resend.dev>",
     leadNotifyEmail: (process.env.LEAD_NOTIFY_EMAIL ?? "").trim(),
     siteUrl: resolveSiteUrl(),
-    ipHashSalt: (process.env.IP_HASH_SALT ?? "tokentrim-local-dev-salt").trim(),
+    ipHashSalt:
+      (process.env.IP_HASH_SALT ?? "").trim() || "tokentrim-local-dev-salt",
     nodeEnv: process.env.NODE_ENV ?? "development",
   };
 }
