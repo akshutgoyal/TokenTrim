@@ -36,8 +36,8 @@ The AI was wrong in a way that mattered, and the evidence caught it. In the firs
 
 ## 5. Self-rating
 
-- **Discipline: 6/10.** I missed Day 1 entirely and did most of the build in a focused block on Day 2 and Day 3; the commit history shows real progress, but starting a day late cost me slack before the deadline, and deployment, real customer conversations and future-day commits are still open.
-- **Code quality: 8/10.** The engine is pure, typed, shared between browser and server, and covered by 86 tests including a catalog-wide no-double-counting invariant; a few components are larger than I would like and could be split further.
+- **Discipline: 6/10.** I missed Day 1 entirely and did most of the build in a focused block on Day 2 and Day 3; the commit history shows real progress, but starting a day late cost me slack before the deadline, and deployment credentials plus real customer conversations are still open.
+- **Code quality: 8/10.** The engine is pure, typed, shared between browser and server, and covered by 88 tests including a catalog-wide no-double-counting invariant; a few components are larger than I would like and could be split further.
 - **Design sense: 7/10.** The landing page, analyzer and report use a consistent custom Tailwind system with clear hierarchy, inferred-field badges and honest low-savings states; I would invest more in motion, edge-case empty states and visual polish once real usage exists.
 - **Problem-solving: 8/10.** I traced the budget leak to missing-usage accounting and made it fail closed, and I used the no-double-count invariant to keep lever interactions honest; the remaining blockers are access and distribution, not debugging.
 - **Product thinking: 7/10.** The product makes its reasoning checkable, treats low-savings users honestly and ties Meterline's CTA to a real threshold, but the entrepreneurial side is still lighter than the engineering: GTM and unit economics are reasoned models, not yet validated by three real conversations.
