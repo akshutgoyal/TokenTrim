@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { CircleAlert, LoaderCircle, Sparkles, WandSparkles } from "lucide-react";
 import { useWorkloadStore } from "@/lib/store/workload-store";
+import { useHydrated } from "@/lib/use-hydrated";
 import { MAX_INTAKE_CHARS } from "@/lib/schema/workload";
 import { intakeResultSchema } from "@/lib/schema/intake";
 import {
@@ -36,6 +37,7 @@ const FALLBACK_HINTS: Record<string, string> = {
 };
 
 export function IntakePanel() {
+  const hydrated = useHydrated();
   const description = useWorkloadStore((s) => s.description);
   const intakeStatus = useWorkloadStore((s) => s.intakeStatus);
   const intakeError = useWorkloadStore((s) => s.intakeError);
@@ -201,13 +203,17 @@ export function IntakePanel() {
         </div>
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Button type="submit" disabled={loading} className="sm:w-auto">
+          <Button type="submit" disabled={loading || !hydrated} className="sm:w-auto">
             {loading ? (
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
               <Sparkles className="h-4 w-4" aria-hidden="true" />
             )}
-            {loading ? "Reading your workload…" : "Extract workload"}
+            {loading
+              ? "Reading your workload…"
+              : hydrated
+                ? "Extract workload"
+                : "Loading intake…"}
           </Button>
           <p className="text-xs text-muted" aria-live="polite">
             {loading

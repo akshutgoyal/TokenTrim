@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Scissors } from "lucide-react";
 import { useWorkloadStore } from "@/lib/store/workload-store";
+import { useHydrated } from "@/lib/use-hydrated";
 import { formatUsdHeadline } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { IntakePanel } from "./intake-panel";
@@ -177,24 +178,4 @@ export function WorkloadApp() {
       ) : null}
     </div>
   );
-}
-
-/** Rehydrate the persisted draft after mount to avoid SSR mismatches. */
-function useHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => {
-    let active = true;
-    const mark = () => {
-      if (active) setHydrated(true);
-    };
-    const unsubscribe = useWorkloadStore.persist.onFinishHydration(mark);
-    void Promise.resolve(useWorkloadStore.persist.rehydrate())
-      .then(mark)
-      .catch(mark);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
-  return hydrated;
 }
