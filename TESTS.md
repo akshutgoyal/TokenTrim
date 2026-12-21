@@ -1,12 +1,12 @@
 # Tests
 
-TokenTrim has **86 automated tests across 12 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process Redis/Upstash substitute and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
+TokenTrim has **88 automated tests across 13 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process Redis/Upstash substitute and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
 
 ## How to run
 
 ```bash
 pnpm install
-pnpm test                       # run all 86 tests once
+pnpm test                       # run all 88 tests once
 pnpm test:watch                 # watch mode while developing
 pnpm vitest run src/lib/engine/analyze.test.ts   # one file
 pnpm lint && pnpm typecheck && pnpm build         # what CI runs around the tests
@@ -36,7 +36,8 @@ Requirements covered by this suite:
 | `src/app/api/reports/route.test.ts` | 6 | Report creation API |
 | `src/app/api/intake/route.test.ts` | 16 | AI intake API and abuse/cost guards |
 | `src/app/api/leads/route.test.ts` | 8 | Lead capture API |
-| **Total** | **86** | |
+| `src/lib/examples.test.ts` | 2 | Manual example workload validity |
+| **Total** | **88** | |
 
 ## Every automated test
 
@@ -172,6 +173,13 @@ Presentation helpers for USD, per-request prices, percentages and compact counts
 - returns 504 ai_timeout and refunds the reservation when the provider times out
 - treats an empty provider completion as ai_error and refunds
 - keeps the full reservation when the provider reports no token usage
+
+### `src/lib/examples.test.ts` — 2 tests
+
+The manual "Load example numbers" workload stays valid against the request schema, produces a large saving, and only references catalog models on the named provider.
+
+- is a valid two-line workload that produces a large saving
+- uses catalog models on the provider named in the example
 
 ### `src/app/api/leads/route.test.ts` — 8 tests
 

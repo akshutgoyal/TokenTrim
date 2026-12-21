@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import { modelsByProvider } from "@/lib/catalog/models";
+import { EXAMPLE_WORKLOAD } from "@/lib/examples";
 import { ENGINE_VERSION, analyzeWorkload } from "@/lib/engine/analyze";
 import type {
   ReportResult,
@@ -52,6 +53,7 @@ export interface WorkloadStoreActions {
     meta: Omit<IntakeMeta, "extractedAt">,
   ) => void;
   updateLine: (id: string, patch: Partial<EditableLine>) => void;
+  loadExample: () => void;
   addLine: () => void;
   removeLine: (id: string) => void;
   calculate: () => { ok: true } | { ok: false };
@@ -173,6 +175,24 @@ export const useWorkloadStore = create<WorkloadStore>()(
           formError: null,
           resultStale: state.result ? true : false,
           reportSlug: null,
+        });
+      },
+
+      loadExample: () => {
+        set({
+          lines: EXAMPLE_WORKLOAD.map((line) => ({
+            ...line,
+            id: `line-${nanoid(8)}`,
+          })),
+          intakeStatus: "idle",
+          intakeError: null,
+          intakeMeta: null,
+          result: null,
+          resultStale: false,
+          calculatedAt: null,
+          reportSlug: null,
+          fieldErrors: {},
+          formError: null,
         });
       },
 

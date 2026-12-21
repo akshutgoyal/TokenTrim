@@ -2,7 +2,7 @@
 
 import { useState, type ChangeEvent } from "react";
 import clsx from "clsx";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, WandSparkles } from "lucide-react";
 import {
   PRICING_CHECKED_DATE,
   getModel,
@@ -417,6 +417,13 @@ export function WorkloadEditor() {
   const fieldErrors = useWorkloadStore((s) => s.fieldErrors);
   const intakeMeta = useWorkloadStore((s) => s.intakeMeta);
   const addLine = useWorkloadStore((s) => s.addLine);
+  const loadExample = useWorkloadStore((s) => s.loadExample);
+  const [exampleLoaded, setExampleLoaded] = useState(false);
+
+  function handleLoadExample() {
+    loadExample();
+    setExampleLoaded(true);
+  }
 
   return (
     <section
@@ -443,7 +450,7 @@ export function WorkloadEditor() {
             change them.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5">
             <span className="num font-semibold text-ink">{lines.length}</span>
             {lines.length === 1 ? "line" : "lines"}
@@ -451,8 +458,23 @@ export function WorkloadEditor() {
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5">
             Prices checked {PRICING_CHECKED_DATE}
           </span>
+          <button
+            type="button"
+            onClick={handleLoadExample}
+            className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-dark transition-colors hover:border-brand/60"
+          >
+            <WandSparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            Load example numbers
+          </button>
         </div>
       </div>
+
+      {exampleLoaded ? (
+        <p role="status" className="mt-3 text-xs font-medium leading-relaxed text-brand-dark">
+          Example workload loaded — 40k support chats and 200k nightly ticket
+          tags. Edit anything, then calculate.
+        </p>
+      ) : null}
 
       {intakeMeta?.summary || (intakeMeta && lines.some((l) => (l.inferredFields?.length ?? 0) > 0)) ? (
         <div className="mt-6 rounded-2xl border border-brand/20 bg-brand-soft/60 p-4 text-sm leading-relaxed text-ink sm:px-5">

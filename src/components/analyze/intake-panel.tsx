@@ -11,17 +11,15 @@ import {
   errorMessageFromBody,
   type IntakeResponseBody,
 } from "@/lib/api";
+import { EXAMPLE_DESCRIPTION } from "@/lib/examples";
 import { Button, buttonClass } from "@/components/ui/button";
-
-const EXAMPLE_DESCRIPTION =
-  "We run a support bot on GPT-6.3 Astra, about 40k chats a month, with a long shared system prompt. Every night a batch job on GPT-6 Luna tags 200k support tickets.";
 
 /** Reasons that mean the AI path is unavailable; the manual form takes over. */
 const FALLBACK_HINTS: Record<string, string> = {
   ai_disabled:
-    "Plain-English intake is switched off on this deployment. Enter your numbers in the manual form below — every calculation still works.",
+    "Plain-English intake is switched off on this deployment. Enter your numbers in the manual form below or press “Load example numbers” — every calculation still works.",
   ai_unavailable:
-    "Plain-English intake isn’t configured on this deployment (no LLM key). Use the manual form below — every calculation still works without AI.",
+    "Plain-English intake isn’t configured on this deployment (no LLM key). Use the manual form below or press “Load example numbers” — every calculation still works without AI.",
   budget_exhausted:
     "Today’s AI intake budget is used up, so the AI is off until tomorrow (UTC). Use the manual form below — the cost engine never needs AI.",
   rate_limited:
@@ -237,7 +235,7 @@ export function IntakePanel() {
                   Couldn’t extract your workload automatically
                 </p>
                 <p className="mt-1 text-sm leading-relaxed text-ink/80">
-                  {intakeError} {fallbackHint ?? FALLBACK_HINTS.ai_error}
+                  {fallbackHint ?? intakeError ?? FALLBACK_HINTS.ai_error}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a href="#manual-form" className={buttonClass("secondary", "sm")}>
