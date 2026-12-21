@@ -1,0 +1,187 @@
+# Tests
+
+TokenTrim has **86 automated tests across 12 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process Redis/Upstash substitute and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
+
+## How to run
+
+```bash
+pnpm install
+pnpm test                       # run all 86 tests once
+pnpm test:watch                 # watch mode while developing
+pnpm vitest run src/lib/engine/analyze.test.ts   # one file
+pnpm lint && pnpm typecheck && pnpm build         # what CI runs around the tests
+```
+
+CI is defined in `.github/workflows/ci.yml` and runs **lint → typecheck → test → production build** on every push and pull request to `main`. The latest `main` commit is expected to show green checks.
+
+Requirements covered by this suite:
+
+- **Cost engine (≥5 tests):** 18 tests in `src/lib/engine/` — `cost.test.ts` (9) and `analyze.test.ts` (9), including the catalog-wide no-double-counting invariant.
+- **LLM output validation (≥2 tests):** 16 dedicated tests across `src/lib/schema/intake.test.ts` (6) and `src/lib/intake/parse.test.ts` (10), plus 3 route tests in `src/app/api/intake/route.test.ts` that exercise non-JSON, schema-invalid and empty-line model responses end to end.
+- **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, production fail-closed checks.
+
+## Test map
+
+| File | Tests | Area |
+| --- | ---: | --- |
+| `src/lib/engine/analyze.test.ts` | 9 | Cost engine, lever order, no double-counting |
+| `src/lib/engine/cost.test.ts` | 9 | Token-cost primitives and provider rates |
+| `src/lib/schema/workload.test.ts` | 2 | Workload request schema |
+| `src/lib/schema/intake.test.ts` | 6 | LLM output schema |
+| `src/lib/intake/parse.test.ts` | 10 | LLM parsing, prompt/schema contract, budget math |
+| `src/lib/server/rate-limit.test.ts` | 10 | Rate limits, IP hashing, budget guard, storage config |
+| `src/lib/server/email.test.ts` | 6 | Email builder and Resend adapter |
+| `src/lib/og/data.test.ts` | 1 | PII-free OG data |
+| `src/lib/format.test.ts` | 3 | Formatting helpers |
+| `src/app/api/reports/route.test.ts` | 6 | Report creation API |
+| `src/app/api/intake/route.test.ts` | 16 | AI intake API and abuse/cost guards |
+| `src/app/api/leads/route.test.ts` | 8 | Lead capture API |
+| **Total** | **86** | |
+
+## Every automated test
+
+### `src/lib/engine/analyze.test.ts` — 9 tests
+
+Core cost engine. Ranking and eligibility, all five levers in order, routing, honest zero-saving and upgrade cases, and a property-style sweep over every catalog model × task × quality bar × share combination proving the levers add up to the total saving (no double-counting).
+
+- only ranks models that meet the quality requirement for the task
+- picks the cheapest frontier model for a must-stay-frontier chat line
+- offers the three cheapest eligible options with deterministic order
+- applies caching to the recommended model, not the replaced model
+- routes 30% of easy chat requests to the cheapest small model
+- reports an already-efficient line honestly and keeps only capacity savings
+- flags a quality mismatch and keeps the ledger honest when an upgrade is needed
+- never double-counts across the whole catalog and every task/lever combination
+- sums line results into totals, annual savings and lever totals
+
+### `src/lib/engine/cost.test.ts` — 9 tests
+
+Token-cost primitives. Standard cost, cache-read pricing, batch-on-top-of-cache, provider-specific real rates (Anthropic, Gemini, DeepSeek no-batch, no-cache models) and input clamping.
+
+- computes standard monthly cost from published per-token prices
+- bills the repeated prefix at the cache-read price
+- applies batch pricing only to the batch-eligible share, on top of caching
+- prices a fully batched, fully cached line at batch cached rates
+- combines Anthropic cache and batch rates exactly
+- prices Gemini 4 Carbon batch + implicit cache rates
+- treats batch as a no-op when the provider has no batch discount
+- treats caching as a no-op when the model has no cache pricing
+- clamps out-of-range shares and ignores non-positive token counts
+
+### `src/lib/schema/workload.test.ts` — 2 tests
+
+Request-boundary schema for workload lines: valid payloads, provider/model mismatch, numeric ranges, and workload size limits.
+
+- accepts a valid workload and rejects provider/model mismatches
+- rejects invalid numeric ranges and empty or oversized workloads
+
+### `src/lib/schema/intake.test.ts` — 6 tests
+
+Zod contract for LLM output: enum checks, provider/model consistency, inference flags, assumptions, share ranges, empty-line handling and description length.
+
+- accepts a well-formed LLM payload and defaults optional lists
+- keeps labels, inferred flags and assumptions when valid
+- rejects hallucinated model ids and provider/model mismatches
+- rejects missing fields, out-of-range shares, bad counts and empty output
+- accepts an empty lines array so the route can report 'no workload found'
+- validates the intake request description length
+
+### `src/lib/intake/parse.test.ts` — 10 tests
+
+LLM output parsing and the strict structured-output contract: fenced JSON, normalization, malformed/out-of-range output, line cap, JSON Schema strict-mode invariants, prompt catalog coverage, and worst-case/actual intake cost math.
+
+- parses fenced JSON and normalizes labels, summary and assumptions
+- omits empty label and summary strings instead of keeping blank text
+- rejects non-JSON, malformed and empty completions
+- rejects out-of-range, wrong-type and unbounded values from the model
+- caps the number of extracted lines
+- is valid for OpenAI strict mode: all properties required, no numeric bounds
+- system prompt lists every catalog model and provider, and caps user input
+- estimates worst-case cost from catalog pricing and the output cap
+- returns a flat conservative reserve for models outside the catalog
+- reconciles against provider-reported token usage
+
+### `src/lib/server/rate-limit.test.ts` — 10 tests
+
+Server guards: fixed-window per-IP limits, stacked rules, salted IP hashing/header parsing, UTC budget keys, atomic reservation/reconciliation, row validation and the production storage fail-closed switch.
+
+- allows requests up to the limit and then blocks with a retry hint
+- enforces stacked rules in order and stops on the first failure
+- hashes IPs with a salt and never returns the raw address
+- takes the first forwarded hop and falls back to x-real-ip
+- rounds USD to six decimal places and keys by UTC day
+- reserves atomically, denies over-budget calls, and reconciles to actual cost
+- keeps the full reservation when no usage is reported
+- accepts a well-formed results object and rejects corrupt ones
+- maps valid rows and drops rows with invalid workloads or results
+- uses in-memory storage outside production and fails loudly in production without Supabase
+
+### `src/lib/server/email.test.ts` — 6 tests
+
+Transactional email builder and Resend adapter: HTML escaping, intent-specific subjects, XSS-safe links, missing key, success and network failure handling.
+
+- escapes HTML special characters
+- builds intent-specific subjects, report link, summary table and plain text
+- escapes a hostile site URL in links
+- returns a structured failure when the API key is missing
+- posts the message to Resend and reports the provider id
+- never throws on HTTP errors or network failures
+
+### `src/lib/og/data.test.ts` — 1 tests
+
+Public OG data extraction: only aggregate, PII-free figures are passed to the image renderer.
+
+- extracts only aggregate figures suitable for a public preview card
+
+### `src/lib/format.test.ts` — 3 tests
+
+Presentation helpers for USD, per-request prices, percentages and compact counts.
+
+- formats money with cents under $1,000 and whole dollars above
+- keeps cents for small headline figures and rounds larger ones
+- formats per-request prices, percentages and compact counts
+
+### `src/app/api/reports/route.test.ts` — 6 tests
+
+`POST /api/reports` route: server-side recomputation, PII-free storage, slug format, validation, body limits, rate limits, missing storage, and safe report lookup.
+
+- recomputes the workload server-side, stores a PII-free snapshot and returns a slug
+- rejects invalid workloads before storing anything
+- rejects wrong content types, malformed JSON and oversized bodies
+- rate limits report creation at 20 per 10 minutes per IP
+- fails with 503 storage_unavailable in production when Supabase is not configured
+- loadStoredReport rejects malformed slugs and missing reports without throwing
+
+### `src/app/api/intake/route.test.ts` — 16 tests
+
+`POST /api/intake` route end to end with a mocked provider: strict structured-output request, validated response, 422 fallbacks, input validation, disabled/fail-closed modes, per-IP limits, daily budget cap, refunds on provider failure, and conservative handling of missing usage.
+
+- returns validated lines, calls the provider with strict structured output, and reconciles the budget
+- sends only the description as the user message, never other form data
+- returns 422 invalid_ai_output when the model returns non-JSON, and still reconciles actual cost
+- returns 422 invalid_ai_output when schema validation fails (hallucinated model or out-of-range values)
+- returns 422 no_workload_found when the model extracts zero lines
+- rejects malformed JSON, wrong content type, short and oversized descriptions before any model call
+- returns 503 ai_unavailable when the model is not configured or disabled
+- fails closed in production without shared Redis so the daily cap cannot degrade
+- enforces the per-IP burst limit (6 per 10 minutes) with Retry-After
+- enforces the per-IP daily limit (30 per 24 hours) independently of the burst window
+- refuses the call when the worst-case reservation would exceed the daily budget
+- ignores attempts to raise the daily budget above the published $5 hard ceiling
+- returns 502 ai_error and refunds the reservation when the provider errors
+- returns 504 ai_timeout and refunds the reservation when the provider times out
+- treats an empty provider completion as ai_error and refunds
+- keeps the full reservation when the provider reports no token usage
+
+### `src/app/api/leads/route.test.ts` — 8 tests
+
+`POST /api/leads` route with mocked storage/Resend: store-before-email, report link/summary in email, BCC, Resend failures, honeypot, validation, missing report, rate limits and production fail-closed storage.
+
+- stores the lead, sends the report email with the savings summary, and returns the report path
+- adds the optional notification address as BCC and omits summary when there is no report
+- keeps the lead when Resend is not configured, returns an error status, or is unreachable
+- swallows honeypot submissions without storing or emailing
+- rejects invalid emails, intents, spend bands and overlarge fields
+- rejects leads that reference a report slug that does not exist
+- rate limits lead submissions at 5 per 10 minutes per IP
+- returns 503 storage_unavailable in production without Supabase and stores nothing
