@@ -53,6 +53,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  // Resolve storage before consuming rate-limit quota, so an unconfigured
+  // deployment fails cleanly and cannot burn a visitor's allowance.
+  let storage: ReturnType<typeof getStorage>;
+  try {
+    storage = getStorage();
+  } catch (error) {
+    if (error instanceof StorageUnavailableError) {
+      return jsonError(
+        503,
+        "storage_unavailable",
+        "Public report links aren’t configured on this deployment yet.",
+      );
+    }
+    throw error;
+  }
+
   try {
     const limit = await enforceRateLimits(
       "reports",
@@ -74,20 +90,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       "rate_limit_unavailable",
       "Report saving is temporarily unavailable. Please try again shortly.",
     );
-  }
-
-  let storage: ReturnType<typeof getStorage>;
-  try {
-    storage = getStorage();
-  } catch (error) {
-    if (error instanceof StorageUnavailableError) {
-      return jsonError(
-        503,
-        "storage_unavailable",
-        "Public report links aren’t configured on this deployment yet.",
-      );
-    }
-    throw error;
   }
 
   const workload = parsed.data.workload;

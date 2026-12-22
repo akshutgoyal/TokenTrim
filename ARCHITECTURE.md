@@ -99,4 +99,4 @@ At 10k reports/day the average is ~0.12 writes/s; even a 10× launch spike is ~1
 7. **Price-change re-runs.** Reports store `catalogCheckedAt` and engine version. At scale, a price-change job can recompute reports with the new catalog, mark old snapshots stale, and email only users who opted into price-drop alerts — never silently mutate a shared URL. This is the bonus feature I would build next.
 8. **Keep the engine local.** It is pure CPU, microseconds per line, and shared by client/server. There is no reason to turn it into a service at 10k/day; the bottlenecks are image rendering, email I/O and database reads.
 
-*Architecture reflects the code at commit `42d6cde`; see `README.md` for setup and `TESTS.md` for the test map.*
+*Architecture reflects the code on `main`; see `README.md` for setup and `TESTS.md` for the test map.*

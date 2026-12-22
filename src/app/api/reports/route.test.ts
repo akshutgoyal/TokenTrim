@@ -147,6 +147,17 @@ describe("POST /api/reports", () => {
     expect((await readError(response)).code).toBe("storage_unavailable");
   });
 
+  it("fails closed in production without shared Redis even when Supabase is configured", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    const response = await postReport({ workload: { lines: [VALID_LINE] } });
+    expect(response.status).toBe(503);
+    expect((await readError(response)).code).toBe("rate_limit_unavailable");
+    expect(getMemoryRedisValue("anything")).toBeNull();
+  });
+
   it("loadStoredReport rejects malformed slugs and missing reports without throwing", async () => {
     expect(await loadStoredReport("short")).toBeNull();
     expect(await loadStoredReport("../../etc/passwd")).toBeNull();

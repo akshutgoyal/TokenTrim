@@ -327,4 +327,20 @@ describe("POST /api/leads — validation, report checks and abuse limits", () =>
     expect(fetchMock).not.toHaveBeenCalled();
     expect(getMemoryRedisValue("lead-sentinel")).toBeNull();
   });
+
+  it("returns 503 rate_limit_unavailable in production without shared Redis even when Supabase is configured", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    const fetchMock = stubResend(new Response("{}", { status: 200 }));
+    const response = await postLead({
+      email: "a@example.com",
+      intent: "price-drop",
+    });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe("rate_limit_unavailable");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getMemoryLeads()).toHaveLength(0);
+  });
 });

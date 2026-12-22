@@ -3,9 +3,9 @@
  *
  * Upstash is used for two things that must hold across serverless instances:
  * per-IP rate limits and the atomic daily LLM budget. When Upstash is not
- * configured we fall back to an in-process store so local development and
- * tests work; the intake route refuses to call the LLM in production without
- * Upstash, so the $5/day cap can never degrade to per-instance accounting.
+ * configured we fall back to an in-process store in local development/tests
+ * only; production refuses to create a Redis client so neither rate limits nor
+ * the $5/day cap can silently degrade to per-instance accounting.
  */
 
 import { getConfig, hasUpstashConfig } from "./config";
@@ -237,10 +237,24 @@ export function hasSharedRedis(): boolean {
   return hasUpstashConfig();
 }
 
+export class RedisUnavailableError extends Error {
+  readonly code = "redis_unavailable";
+
+  constructor() {
+    super("Shared Redis is not configured on this deployment.");
+    this.name = "RedisUnavailableError";
+  }
+}
+
 export function createRedis(): RedisBackend {
   const config = getConfig();
   if (hasUpstashConfig(config)) {
     return new UpstashBackend(config.upstashUrl, config.upstashToken);
+  }
+  // In production the in-process store would give every serverless instance
+  // its own rate-limit counters and budget, so refuse instead of degrading.
+  if (config.nodeEnv === "production") {
+    throw new RedisUnavailableError();
   }
   return new MemoryBackend();
 }

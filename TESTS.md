@@ -1,12 +1,12 @@
 # Tests
 
-TokenTrim has **88 automated tests across 13 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process Redis/Upstash substitute and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
+TokenTrim has **91 automated tests across 13 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process Redis/Upstash substitute and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
 
 ## How to run
 
 ```bash
 pnpm install
-pnpm test                       # run all 88 tests once
+pnpm test                       # run all 91 tests once
 pnpm test:watch                 # watch mode while developing
 pnpm vitest run src/lib/engine/analyze.test.ts   # one file
 pnpm lint && pnpm typecheck && pnpm build         # what CI runs around the tests
@@ -18,7 +18,7 @@ Requirements covered by this suite:
 
 - **Cost engine (≥5 tests):** 18 tests in `src/lib/engine/` — `cost.test.ts` (9) and `analyze.test.ts` (9), including the catalog-wide no-double-counting invariant.
 - **LLM output validation (≥2 tests):** 16 dedicated tests across `src/lib/schema/intake.test.ts` (6) and `src/lib/intake/parse.test.ts` (10), plus 3 route tests in `src/app/api/intake/route.test.ts` that exercise non-JSON, schema-invalid and empty-line model responses end to end.
-- **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, production fail-closed checks.
+- **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, and production fail-closed checks for storage, Redis, and the LLM budget.
 
 ## Test map
 
@@ -29,15 +29,15 @@ Requirements covered by this suite:
 | `src/lib/schema/workload.test.ts` | 2 | Workload request schema |
 | `src/lib/schema/intake.test.ts` | 6 | LLM output schema |
 | `src/lib/intake/parse.test.ts` | 10 | LLM parsing, prompt/schema contract, budget math |
-| `src/lib/server/rate-limit.test.ts` | 10 | Rate limits, IP hashing, budget guard, storage config |
+| `src/lib/server/rate-limit.test.ts` | 11 | Rate limits, IP hashing, budget guard, storage config |
 | `src/lib/server/email.test.ts` | 6 | Email builder and Resend adapter |
 | `src/lib/og/data.test.ts` | 1 | PII-free OG data |
 | `src/lib/format.test.ts` | 3 | Formatting helpers |
-| `src/app/api/reports/route.test.ts` | 6 | Report creation API |
+| `src/app/api/reports/route.test.ts` | 7 | Report creation API |
 | `src/app/api/intake/route.test.ts` | 16 | AI intake API and abuse/cost guards |
-| `src/app/api/leads/route.test.ts` | 8 | Lead capture API |
+| `src/app/api/leads/route.test.ts` | 9 | Lead capture API |
 | `src/lib/examples.test.ts` | 2 | Manual example workload validity |
-| **Total** | **88** | |
+| **Total** | **91** | |
 
 ## Every automated test
 
@@ -102,14 +102,15 @@ LLM output parsing and the strict structured-output contract: fenced JSON, norma
 - returns a flat conservative reserve for models outside the catalog
 - reconciles against provider-reported token usage
 
-### `src/lib/server/rate-limit.test.ts` — 10 tests
+### `src/lib/server/rate-limit.test.ts` — 11 tests
 
-Server guards: fixed-window per-IP limits, stacked rules, salted IP hashing/header parsing, UTC budget keys, atomic reservation/reconciliation, row validation and the production storage fail-closed switch.
+Server guards: fixed-window per-IP limits, stacked rules, salted IP hashing/header parsing, production Redis fail-closed switch, UTC budget keys, atomic reservation/reconciliation, row validation and the production storage fail-closed switch.
 
 - allows requests up to the limit and then blocks with a retry hint
 - enforces stacked rules in order and stops on the first failure
 - hashes IPs with a salt and never returns the raw address
 - takes the first forwarded hop and falls back to x-real-ip
+- fails closed in production without Upstash instead of using per-instance memory
 - rounds USD to six decimal places and keys by UTC day
 - reserves atomically, denies over-budget calls, and reconciles to actual cost
 - keeps the full reservation when no usage is reported
@@ -142,15 +143,16 @@ Presentation helpers for USD, per-request prices, percentages and compact counts
 - keeps cents for small headline figures and rounds larger ones
 - formats per-request prices, percentages and compact counts
 
-### `src/app/api/reports/route.test.ts` — 6 tests
+### `src/app/api/reports/route.test.ts` — 7 tests
 
-`POST /api/reports` route: server-side recomputation, PII-free storage, slug format, validation, body limits, rate limits, missing storage, and safe report lookup.
+`POST /api/reports` route: server-side recomputation, PII-free storage, slug format, validation, body limits, rate limits, missing storage, production Redis fail-closed, and safe report lookup.
 
 - recomputes the workload server-side, stores a PII-free snapshot and returns a slug
 - rejects invalid workloads before storing anything
 - rejects wrong content types, malformed JSON and oversized bodies
 - rate limits report creation at 20 per 10 minutes per IP
 - fails with 503 storage_unavailable in production when Supabase is not configured
+- fails closed in production without shared Redis even when Supabase is configured
 - loadStoredReport rejects malformed slugs and missing reports without throwing
 
 ### `src/app/api/intake/route.test.ts` — 16 tests
@@ -181,9 +183,9 @@ The manual "Load example numbers" workload stays valid against the request schem
 - is a valid two-line workload that produces a large saving
 - uses catalog models on the provider named in the example
 
-### `src/app/api/leads/route.test.ts` — 8 tests
+### `src/app/api/leads/route.test.ts` — 9 tests
 
-`POST /api/leads` route with mocked storage/Resend: store-before-email, report link/summary in email, BCC, Resend failures, honeypot, validation, missing report, rate limits and production fail-closed storage.
+`POST /api/leads` route with mocked storage/Resend: store-before-email, report link/summary in email, BCC, Resend failures, honeypot, validation, missing report, rate limits, and production fail-closed storage and Redis checks.
 
 - stores the lead, sends the report email with the savings summary, and returns the report path
 - adds the optional notification address as BCC and omits summary when there is no report
@@ -193,3 +195,4 @@ The manual "Load example numbers" workload stays valid against the request schem
 - rejects leads that reference a report slug that does not exist
 - rate limits lead submissions at 5 per 10 minutes per IP
 - returns 503 storage_unavailable in production without Supabase and stores nothing
+- returns 503 rate_limit_unavailable in production without shared Redis even when Supabase is configured

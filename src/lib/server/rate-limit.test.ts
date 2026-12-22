@@ -13,7 +13,12 @@ import {
   getClientIp,
   hashIp,
 } from "./rate-limit";
-import { getMemoryRedisValue, resetMemoryRedis } from "./redis";
+import {
+  RedisUnavailableError,
+  createRedis,
+  getMemoryRedisValue,
+  resetMemoryRedis,
+} from "./redis";
 import {
   StorageUnavailableError,
   getStorage,
@@ -79,6 +84,22 @@ describe("per-IP rate limiting", () => {
       "198.51.100.2",
     );
     expect(getClientIp(new Headers())).toBe("unknown");
+  });
+
+  it("fails closed in production without Upstash instead of using per-instance memory", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    vi.stubEnv("KV_REST_API_URL", "");
+    vi.stubEnv("KV_REST_API_TOKEN", "");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(() => createRedis()).toThrow(RedisUnavailableError);
+    await expect(
+      checkRateLimit("test", "ip-hash", { limit: 2, windowSeconds: 600 }),
+    ).rejects.toBeInstanceOf(RedisUnavailableError);
+
+    vi.stubEnv("NODE_ENV", "test");
+    expect(createRedis()).toBeDefined();
   });
 });
 

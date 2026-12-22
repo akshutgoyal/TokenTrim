@@ -60,6 +60,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ ok: true, emailSent: false, reportPath: null });
   }
 
+  // Resolve storage before consuming rate-limit quota, so an unconfigured
+  // deployment fails cleanly and cannot burn a visitor's allowance.
+  let storage: ReturnType<typeof getStorage>;
+  try {
+    storage = getStorage();
+  } catch (error) {
+    if (error instanceof StorageUnavailableError) {
+      return jsonError(
+        503,
+        "storage_unavailable",
+        "Saving your details isn’t configured on this deployment yet.",
+      );
+    }
+    throw error;
+  }
+
   const ipHash = hashClientIp(request.headers);
   try {
     const limit = await enforceRateLimits("leads", ipHash, LEAD_RATE_RULES);
@@ -78,20 +94,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       "rate_limit_unavailable",
       "We couldn’t save your details right now. Please try again shortly.",
     );
-  }
-
-  let storage: ReturnType<typeof getStorage>;
-  try {
-    storage = getStorage();
-  } catch (error) {
-    if (error instanceof StorageUnavailableError) {
-      return jsonError(
-        503,
-        "storage_unavailable",
-        "Saving your details isn’t configured on this deployment yet.",
-      );
-    }
-    throw error;
   }
 
   let report: StoredReport | null = null;
