@@ -48,7 +48,7 @@ pnpm dev                     # http://localhost:3000
 No keys are needed to try the deterministic engine: open `/analyze`, click **Load example numbers**, then **Calculate my savings**. Plain-English intake and share/lead flows need the relevant keys below. In development and tests, missing Redis/Supabase fall back to in-process substitutes; production never does.
 
 ```bash
-pnpm test        # 88 tests in 13 Vitest files, no network or credentials
+pnpm test        # 91 tests in 13 Vitest files, no network or credentials
 pnpm lint
 pnpm typecheck
 pnpm build
@@ -117,4 +117,5 @@ Or run `pnpm build` followed by `docker build -t tokentrim . && docker run -p 30
 - [`PROMPTS.md`](PROMPTS.md) — verbatim intake prompt, JSON schema, and failed prompt iterations
 - [`MODEL_TIERS.md`](MODEL_TIERS.md) and [`PRICING_SOURCES.md`](PRICING_SOURCES.md) — tier evidence and dated price sources
 - [`LANDING_COPY.md`](LANDING_COPY.md), [`GTM.md`](GTM.md), [`UNIT_ECONOMICS.md`](UNIT_ECONOMICS.md), [`METRICS.md`](METRICS.md) — copy, go-to-market, unit economics, and metrics
+- [`CUSTOMER_CONVERSATIONS.md`](CUSTOMER_CONVERSATIONS.md) — template for the three required real interviews; **not yet filled** (no interviews have happened yet and none will be invented)
 - [`docs/LIGHTHOUSE.md`](docs/LIGHTHOUSE.md) — deployed mobile Lighthouse results and fixes
