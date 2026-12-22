@@ -1,14 +1,21 @@
 /**
- * Tiny Redis abstraction over Upstash's REST API.
+ * Shared state for things that must hold across serverless instances:
+ * per-IP fixed-window rate limits and the atomic daily LLM budget.
  *
- * Upstash is used for two things that must hold across serverless instances:
- * per-IP rate limits and the atomic daily LLM budget. When Upstash is not
- * configured we fall back to an in-process store in local development/tests
- * only; production refuses to create a Redis client so neither rate limits nor
- * the $5/day cap can silently degrade to per-instance accounting.
+ * Two production backends are supported:
+ *   - Upstash Redis REST (atomic Lua scripts, no TCP connection)
+ *   - PostgreSQL (`DATABASE_URL`, e.g. the Supabase transaction pooler): an
+ *     atomic INSERT ... ON CONFLICT counter table, so a deployment with a
+ *     database does not need a second vendor.
+ *
+ * When neither is configured we fall back to an in-process store in local
+ * development/tests only; production refuses to create a backend so neither
+ * rate limits nor the $5/day cap can silently degrade to per-instance
+ * accounting.
  */
 
-import { getConfig, hasUpstashConfig } from "./config";
+import { getConfig, hasDatabaseConfig, hasUpstashConfig } from "./config";
+import { getPgPool } from "./db";
 
 export interface BudgetReservation {
   allowed: boolean;
@@ -16,11 +23,18 @@ export interface BudgetReservation {
   value: number;
 }
 
-export interface RedisBackend {
+export interface WindowCounter {
+  count: number;
+  ttlSeconds: number;
+}
+
+export interface SharedStateBackend {
   incr(key: string): Promise<number>;
   incrByFloat(key: string, delta: number): Promise<number>;
   expire(key: string, seconds: number): Promise<void>;
   ttl(key: string): Promise<number>;
+  /** Atomically increment a fixed-window counter, setting/refreshing TTL when new. */
+  incrementWindow(key: string, windowSeconds: number): Promise<WindowCounter>;
   /** Atomically add `amount` if the result stays within `limit`; TTL in seconds. */
   reserveBudget(
     key: string,
@@ -43,11 +57,21 @@ redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 return {1, tostring(next)}
 `;
 
+const WINDOW_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+if count == 1 or ttl < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+  ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+`;
+
 /* ------------------------------------------------------------------ */
 /* Upstash REST backend                                                */
 /* ------------------------------------------------------------------ */
 
-class UpstashBackend implements RedisBackend {
+class UpstashBackend implements SharedStateBackend {
   constructor(
     private readonly url: string,
     private readonly token: string,
@@ -97,6 +121,26 @@ class UpstashBackend implements RedisBackend {
     return Number(result);
   }
 
+  async incrementWindow(
+    key: string,
+    windowSeconds: number,
+  ): Promise<WindowCounter> {
+    const result = await this.command<[number, number]>([
+      "EVAL",
+      WINDOW_SCRIPT,
+      "1",
+      key,
+      String(windowSeconds),
+    ]);
+    if (!Array.isArray(result) || result.length < 2) {
+      throw new Error("Upstash returned an unexpected window result");
+    }
+    return {
+      count: Number(result[0]),
+      ttlSeconds: Math.max(1, Number(result[1])),
+    };
+  }
+
   async reserveBudget(
     key: string,
     amount: number,
@@ -118,6 +162,165 @@ class UpstashBackend implements RedisBackend {
     return {
       allowed: Number(result[0]) === 1,
       value: Number(result[1]),
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* PostgreSQL backend                                                  */
+/* ------------------------------------------------------------------ */
+
+class PostgresBackend implements SharedStateBackend {
+  async incr(key: string): Promise<number> {
+    const { rows } = await getPgPool().query<{ value: number | string }>(
+      `insert into public.shared_counters as sc (key, value)
+       values ($1, 1)
+       on conflict (key) do update set
+         value = case
+           when sc.expires_at is not null and sc.expires_at <= now() then 1
+           else sc.value + 1
+         end,
+         expires_at = case
+           when sc.expires_at is not null and sc.expires_at <= now() then null
+           else sc.expires_at
+         end
+       returning value`,
+      [key],
+    );
+    return Number(rows[0]?.value ?? 0);
+  }
+
+  async incrByFloat(key: string, delta: number): Promise<number> {
+    const { rows } = await getPgPool().query<{ value: number | string }>(
+      `insert into public.shared_counters as sc (key, value)
+       values ($1, greatest(0, $2::double precision))
+       on conflict (key) do update set
+         value = case
+           when sc.expires_at is not null and sc.expires_at <= now()
+             then greatest(0, $2::double precision)
+           else greatest(0, sc.value + $2::double precision)
+         end,
+         expires_at = case
+           when sc.expires_at is not null and sc.expires_at <= now() then null
+           else sc.expires_at
+         end
+       returning value`,
+      [key, delta],
+    );
+    return Number(rows[0]?.value ?? 0);
+  }
+
+  async expire(key: string, seconds: number): Promise<void> {
+    await getPgPool().query(
+      `update public.shared_counters
+          set expires_at = now() + make_interval(secs => $2::double precision)
+        where key = $1`,
+      [key, seconds],
+    );
+  }
+
+  async ttl(key: string): Promise<number> {
+    const { rows } = await getPgPool().query<{ ttl: number }>(
+      `select case
+                when expires_at is null then -1
+                when expires_at <= now() then -2
+                else greatest(
+                  1,
+                  ceil(extract(epoch from (expires_at - now())))::int
+                )
+              end as ttl
+         from public.shared_counters
+        where key = $1`,
+      [key],
+    );
+    return rows[0] ? Number(rows[0].ttl) : -2;
+  }
+
+  async incrementWindow(
+    key: string,
+    windowSeconds: number,
+  ): Promise<WindowCounter> {
+    const { rows } = await getPgPool().query<{
+      value: number | string;
+      ttl_seconds: number;
+    }>(
+      `insert into public.shared_counters as sc (key, value, expires_at)
+       values ($1, 1, now() + make_interval(secs => $2::double precision))
+       on conflict (key) do update set
+         value = case
+           when sc.expires_at is not null and sc.expires_at <= now() then 1
+           else sc.value + 1
+         end,
+         expires_at = case
+           when sc.expires_at is not null and sc.expires_at <= now()
+             then now() + make_interval(secs => $2::double precision)
+           else coalesce(
+             sc.expires_at,
+             now() + make_interval(secs => $2::double precision)
+           )
+         end
+       returning value,
+         greatest(
+           1,
+           ceil(extract(epoch from (expires_at - now())))::int
+         ) as ttl_seconds`,
+      [key, windowSeconds],
+    );
+    return {
+      count: Number(rows[0]?.value ?? 0),
+      ttlSeconds: Math.max(1, Number(rows[0]?.ttl_seconds ?? windowSeconds)),
+    };
+  }
+
+  async reserveBudget(
+    key: string,
+    amount: number,
+    limit: number,
+    ttlSeconds: number,
+  ): Promise<BudgetReservation> {
+    const pool = getPgPool();
+    const { rows } = await pool.query<{ value: number | string }>(
+      `insert into public.shared_counters as sc (key, value, expires_at)
+       values ($1, $2::double precision,
+               now() + make_interval(secs => $4::double precision))
+       on conflict (key) do update set
+         value = case
+           when sc.expires_at is not null and sc.expires_at <= now()
+             then $2::double precision
+           else sc.value + $2::double precision
+         end,
+         expires_at = case
+           when sc.expires_at is not null and sc.expires_at <= now()
+             then now() + make_interval(secs => $4::double precision)
+           else coalesce(
+             sc.expires_at,
+             now() + make_interval(secs => $4::double precision)
+           )
+         end
+       where (
+         case
+           when sc.expires_at is not null and sc.expires_at <= now() then 0
+           else sc.value
+         end
+       ) + $2::double precision <= $3::double precision + 1e-9
+       returning value`,
+      [key, amount, limit, ttlSeconds],
+    );
+    if (rows[0]) {
+      return { allowed: true, value: Number(rows[0].value) };
+    }
+    const current = await pool.query<{ value: number | string }>(
+      `select case
+                when expires_at is not null and expires_at <= now() then 0
+                else value
+              end as value
+         from public.shared_counters
+        where key = $1`,
+      [key],
+    );
+    return {
+      allowed: false,
+      value: Number(current.rows[0]?.value ?? 0),
     };
   }
 }
@@ -160,7 +363,7 @@ export function getMemoryRedisValue(key: string): number | null {
   return entry.value;
 }
 
-class MemoryBackend implements RedisBackend {
+class MemoryBackend implements SharedStateBackend {
   private read(key: string): MemoryEntry | undefined {
     const store = memoryStore().data;
     const entry = store.get(key);
@@ -209,6 +412,22 @@ class MemoryBackend implements RedisBackend {
     return Math.max(1, Math.ceil((entry.expiresAt - Date.now()) / 1000));
   }
 
+  async incrementWindow(
+    key: string,
+    windowSeconds: number,
+  ): Promise<WindowCounter> {
+    const now = Date.now();
+    const entry = this.read(key);
+    const expiresAt =
+      entry?.expiresAt ?? now + windowSeconds * 1000;
+    const count = (entry?.value ?? 0) + 1;
+    memoryStore().data.set(key, { value: count, expiresAt });
+    return {
+      count,
+      ttlSeconds: Math.max(1, Math.ceil((expiresAt - now) / 1000)),
+    };
+  }
+
   async reserveBudget(
     key: string,
     amount: number,
@@ -233,28 +452,31 @@ class MemoryBackend implements RedisBackend {
 /* Factory                                                             */
 /* ------------------------------------------------------------------ */
 
-export function hasSharedRedis(): boolean {
-  return hasUpstashConfig();
+export function hasSharedState(): boolean {
+  return hasUpstashConfig() || hasDatabaseConfig();
 }
 
-export class RedisUnavailableError extends Error {
-  readonly code = "redis_unavailable";
+export class SharedStateUnavailableError extends Error {
+  readonly code = "shared_state_unavailable";
 
   constructor() {
-    super("Shared Redis is not configured on this deployment.");
-    this.name = "RedisUnavailableError";
+    super("Shared state (Redis or Postgres) is not configured on this deployment.");
+    this.name = "SharedStateUnavailableError";
   }
 }
 
-export function createRedis(): RedisBackend {
+export function createSharedState(): SharedStateBackend {
   const config = getConfig();
   if (hasUpstashConfig(config)) {
     return new UpstashBackend(config.upstashUrl, config.upstashToken);
   }
+  if (hasDatabaseConfig(config)) {
+    return new PostgresBackend();
+  }
   // In production the in-process store would give every serverless instance
   // its own rate-limit counters and budget, so refuse instead of degrading.
   if (config.nodeEnv === "production") {
-    throw new RedisUnavailableError();
+    throw new SharedStateUnavailableError();
   }
   return new MemoryBackend();
 }

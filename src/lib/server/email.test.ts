@@ -16,6 +16,7 @@ function config(overrides: Partial<ServerConfig> = {}): ServerConfig {
     llmDailyBudgetUsd: 5,
     supabaseUrl: "",
     supabaseServiceRoleKey: "",
+    databaseUrl: "",
     upstashUrl: "",
     upstashToken: "",
     resendApiKey: "re_key",

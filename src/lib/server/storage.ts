@@ -1,9 +1,11 @@
 /**
  * Persistence layer: reports (public, PII-free), leads (private) and LLM call
- * logs. Uses Supabase Postgres with the service-role key on the server when
- * configured. Outside production (local dev and tests) an in-process store is
- * used instead so the app works without credentials; in production a missing
- * Supabase configuration fails loudly rather than silently losing data.
+ * logs. When DATABASE_URL is configured the server queries Postgres directly
+ * (the Supabase transaction pooler works well from Lambda); otherwise it can
+ * use the Supabase REST API with a server-only service-role key. Outside
+ * production (local dev and tests) an in-process store is used instead so the
+ * app works without credentials; in production a missing database fails loudly
+ * rather than silently losing data.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -13,7 +15,8 @@ import type { Workload } from "../engine/types";
 import type { ReportResult } from "../engine/types";
 import type { LeadIntent } from "../api";
 import { workloadSchema } from "../schema/workload";
-import { getConfig, hasSupabaseConfig } from "./config";
+import { getConfig, hasDatabaseConfig, hasSupabaseConfig } from "./config";
+import { getPgPool } from "./db";
 
 export interface StoredReport {
   slug: string;
@@ -127,6 +130,37 @@ export function isReportResult(value: unknown): value is ReportResult {
   return true;
 }
 
+function toIsoTimestamp(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  if (typeof value === "string") {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function toDateOnly(value: unknown): string | null {
+  if (typeof value === "string" && value.length >= 10) return value.slice(0, 10);
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+function pgErrorCode(error: unknown): string | undefined {
+  if (error && typeof error === "object" && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 /** Convert a `reports` row into a StoredReport, or null if it is corrupt. */
 export function mapReportRow(row: unknown): StoredReport | null {
   if (!row || typeof row !== "object") return null;
@@ -135,14 +169,8 @@ export function mapReportRow(row: unknown): StoredReport | null {
   const workload = workloadSchema.safeParse(record.workload);
   if (!workload.success) return null;
   if (!isReportResult(record.results)) return null;
-  const createdAt =
-    typeof record.created_at === "string"
-      ? record.created_at
-      : new Date().toISOString();
-  const checkedAt =
-    typeof record.catalog_checked_at === "string"
-      ? record.catalog_checked_at.slice(0, 10)
-      : PRICING_CHECKED_DATE;
+  const createdAt = toIsoTimestamp(record.created_at);
+  const checkedAt = toDateOnly(record.catalog_checked_at) ?? PRICING_CHECKED_DATE;
   return {
     slug: record.slug,
     workload: workload.data,
@@ -150,6 +178,118 @@ export function mapReportRow(row: unknown): StoredReport | null {
     engineVersion: record.results.engineVersion,
     catalogCheckedAt: checkedAt,
     createdAt,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Direct Postgres adapter                                             */
+/* ------------------------------------------------------------------ */
+
+interface PgReportRow {
+  slug: string;
+  workload: unknown;
+  results: unknown;
+  engine_version: string;
+  catalog_checked_at: string | Date;
+  created_at: string | Date;
+}
+
+interface PgCreatedAtRow {
+  created_at: string | Date;
+}
+
+function createPostgresStorage(): Storage {
+  return {
+    async createReport(input) {
+      try {
+        const { rows } = await getPgPool().query<PgCreatedAtRow>(
+          `insert into public.reports
+             (slug, workload, results, engine_version, catalog_checked_at)
+           values ($1, $2::jsonb, $3::jsonb, $4, $5)
+           returning created_at`,
+          [
+            input.slug,
+            JSON.stringify(input.workload),
+            JSON.stringify(input.results),
+            input.results.engineVersion,
+            input.catalogCheckedAt,
+          ],
+        );
+        return {
+          slug: input.slug,
+          workload: input.workload,
+          results: input.results,
+          engineVersion: input.results.engineVersion,
+          catalogCheckedAt: input.catalogCheckedAt,
+          createdAt: toIsoTimestamp(rows[0]?.created_at),
+        };
+      } catch (error) {
+        if (pgErrorCode(error) === "23505") {
+          throw new SlugCollisionError(input.slug);
+        }
+        throw new StorageError(errorMessage(error, "Postgres insert failed"));
+      }
+    },
+
+    async getReport(slug) {
+      try {
+        const { rows } = await getPgPool().query<PgReportRow>(
+          `select slug, workload, results, engine_version,
+                  catalog_checked_at, created_at
+             from public.reports
+            where slug = $1`,
+          [slug],
+        );
+        if (!rows[0]) return null;
+        return mapReportRow(rows[0]);
+      } catch (error) {
+        throw new StorageError(errorMessage(error, "Postgres select failed"));
+      }
+    },
+
+    async createLead(lead) {
+      try {
+        await getPgPool().query(
+          `insert into public.leads
+             (email, company, role, spend_band, intent, report_slug, ip_hash)
+           values ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            lead.email,
+            lead.company,
+            lead.role,
+            lead.spendBand,
+            lead.intent,
+            lead.reportSlug,
+            lead.ipHash,
+          ],
+        );
+      } catch (error) {
+        throw new StorageError(errorMessage(error, "Postgres lead insert failed"));
+      }
+    },
+
+    async logLlmCall(call) {
+      try {
+        await getPgPool().query(
+          `insert into public.llm_calls
+             (model, status, input_chars, estimated_cost_usd, actual_cost_usd,
+              prompt_tokens, completion_tokens, latency_ms)
+           values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            call.model,
+            call.status,
+            call.inputChars,
+            call.estimatedCostUsd,
+            call.actualCostUsd,
+            call.promptTokens,
+            call.completionTokens,
+            call.latencyMs,
+          ],
+        );
+      } catch (error) {
+        throw new StorageError(errorMessage(error, "Postgres LLM log failed"));
+      }
+    },
   };
 }
 
@@ -328,11 +468,18 @@ class MemoryStorage implements Storage {
 
 export function isStorageConfigured(): boolean {
   const config = getConfig();
-  return hasSupabaseConfig(config) || config.nodeEnv !== "production";
+  return (
+    hasDatabaseConfig(config) ||
+    hasSupabaseConfig(config) ||
+    config.nodeEnv !== "production"
+  );
 }
 
 export function getStorage(): Storage {
   const config = getConfig();
+  if (hasDatabaseConfig(config)) {
+    return createPostgresStorage();
+  }
   if (hasSupabaseConfig(config)) {
     return createSupabaseStorage(
       config.supabaseUrl,

@@ -10,7 +10,7 @@ import { INFERABLE_FIELDS, MAX_INTAKE_LINES } from "../schema/intake";
 import { MAX_INTAKE_CHARS, MAX_REQUESTS_PER_MONTH, MAX_TOKENS_PER_REQUEST } from "../schema/workload";
 
 /** Upper bound on completion tokens per intake call (also used for cost reservation). */
-export const MAX_INTAKE_OUTPUT_TOKENS = 1500;
+export const MAX_INTAKE_OUTPUT_TOKENS = 2500;
 
 function catalogBlock(): string {
   return PROVIDERS.map((provider) => {

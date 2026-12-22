@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,
+  serverExternalPackages: ["pg"],
   turbopack: {
     rules: {
       "*.css": {

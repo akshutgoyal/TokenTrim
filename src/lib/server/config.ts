@@ -11,6 +11,7 @@ export interface ServerConfig {
   llmDailyBudgetUsd: number;
   supabaseUrl: string;
   supabaseServiceRoleKey: string;
+  databaseUrl: string;
   upstashUrl: string;
   upstashToken: string;
   resendApiKey: string;
@@ -65,6 +66,11 @@ export function getConfig(): ServerConfig {
         "",
     ),
     supabaseServiceRoleKey: (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim(),
+    databaseUrl: (
+      process.env.DATABASE_URL ??
+      process.env.SUPABASE_DB_URL ??
+      ""
+    ).trim(),
     upstashUrl: trimTrailingSlash(
       process.env.UPSTASH_REDIS_REST_URL ??
         process.env.KV_REST_API_URL ??
@@ -89,6 +95,11 @@ export function getConfig(): ServerConfig {
 
 export function hasSupabaseConfig(config: ServerConfig = getConfig()): boolean {
   return Boolean(config.supabaseUrl && config.supabaseServiceRoleKey);
+}
+
+/** A direct Postgres URL (Supabase pooler or any Postgres) backs storage + shared state. */
+export function hasDatabaseConfig(config: ServerConfig = getConfig()): boolean {
+  return Boolean(config.databaseUrl);
 }
 
 export function hasUpstashConfig(config: ServerConfig = getConfig()): boolean {

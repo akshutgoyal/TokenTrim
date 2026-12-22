@@ -97,6 +97,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("SUPABASE_DB_URL", "");
 });
 
 afterEach(() => {
@@ -262,7 +264,7 @@ describe("POST /api/intake — input validation, AI toggles and abuse limits", (
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("fails closed in production without shared Redis so the daily cap cannot degrade", async () => {
+  it("fails closed in production without shared state so the daily cap cannot degrade", async () => {
     const fetchMock = stubFetch(async () => completionResponse());
     vi.stubEnv("NODE_ENV", "production");
     const response = await postIntake(VALID_BODY);

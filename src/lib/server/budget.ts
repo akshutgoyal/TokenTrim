@@ -1,4 +1,4 @@
-import { createRedis } from "./redis";
+import { createSharedState } from "./redis";
 
 /**
  * Daily LLM spend guard.
@@ -49,9 +49,9 @@ export async function reserveBudget(
   limitUsd: number,
   now: Date = new Date(),
 ): Promise<BudgetReservationResult> {
-  const redis = createRedis();
+  const backend = createSharedState();
   const key = budgetKey(now);
-  const reservation = await redis.reserveBudget(
+  const reservation = await backend.reserveBudget(
     key,
     roundUsd(worstCaseUsd, "up"),
     limitUsd,
@@ -76,7 +76,7 @@ export async function reconcileBudget(
 ): Promise<void> {
   const delta = roundUsd(actualUsd) - roundUsd(reservedUsd, "up");
   if (Math.abs(delta) < 1e-9) return;
-  const redis = createRedis();
-  await redis.incrByFloat(key, delta);
-  await redis.expire(key, BUDGET_TTL_SECONDS);
+  const backend = createSharedState();
+  await backend.incrByFloat(key, delta);
+  await backend.expire(key, BUDGET_TTL_SECONDS);
 }

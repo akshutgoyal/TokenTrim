@@ -49,6 +49,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("SUPABASE_DB_URL", "");
 });
 
 afterEach(() => {
@@ -147,7 +149,7 @@ describe("POST /api/reports", () => {
     expect((await readError(response)).code).toBe("storage_unavailable");
   });
 
-  it("fails closed in production without shared Redis even when Supabase is configured", async () => {
+  it("fails closed in production without shared Redis even when Supabase REST is configured", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");

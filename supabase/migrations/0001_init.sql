@@ -85,3 +85,23 @@ create index if not exists llm_calls_created_at_idx on public.llm_calls (created
 alter table public.llm_calls enable row level security;
 
 -- No policies: service role only.
+
+-- ---------------------------------------------------------------------------
+-- Shared rate-limit windows and daily LLM budget counters.
+-- Used when DATABASE_URL is configured instead of Upstash Redis. Rows are
+-- updated atomically with INSERT ... ON CONFLICT so concurrent Lambda
+-- instances share one counter; expires_at makes old windows reclaimable.
+-- ---------------------------------------------------------------------------
+create table if not exists public.shared_counters (
+  key text primary key,
+  value double precision not null default 0 check (value >= 0),
+  expires_at timestamptz
+);
+
+create index if not exists shared_counters_expires_at_idx
+  on public.shared_counters (expires_at)
+  where expires_at is not null;
+
+alter table public.shared_counters enable row level security;
+
+-- No policies: service role / direct Postgres connection only.

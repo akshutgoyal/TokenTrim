@@ -14,9 +14,10 @@ import {
   hashIp,
 } from "./rate-limit";
 import {
-  RedisUnavailableError,
-  createRedis,
+  SharedStateUnavailableError,
+  createSharedState,
   getMemoryRedisValue,
+  hasSharedState,
   resetMemoryRedis,
 } from "./redis";
 import {
@@ -30,6 +31,8 @@ import type { Workload } from "../engine/types";
 
 beforeEach(() => {
   resetMemoryRedis();
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("SUPABASE_DB_URL", "");
 });
 
 afterEach(() => {
@@ -86,20 +89,36 @@ describe("per-IP rate limiting", () => {
     expect(getClientIp(new Headers())).toBe("unknown");
   });
 
-  it("fails closed in production without Upstash instead of using per-instance memory", async () => {
+  it("fails closed in production without shared state instead of using per-instance memory", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
     vi.stubEnv("KV_REST_API_URL", "");
     vi.stubEnv("KV_REST_API_TOKEN", "");
     vi.stubEnv("NODE_ENV", "production");
 
-    expect(() => createRedis()).toThrow(RedisUnavailableError);
+    expect(hasSharedState()).toBe(false);
+    expect(() => createSharedState()).toThrow(SharedStateUnavailableError);
     await expect(
       checkRateLimit("test", "ip-hash", { limit: 2, windowSeconds: 600 }),
-    ).rejects.toBeInstanceOf(RedisUnavailableError);
+    ).rejects.toBeInstanceOf(SharedStateUnavailableError);
 
     vi.stubEnv("NODE_ENV", "test");
-    expect(createRedis()).toBeDefined();
+    expect(createSharedState()).toBeDefined();
+  });
+
+  it("uses Postgres for shared state and storage when DATABASE_URL is configured", () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    vi.stubEnv("KV_REST_API_URL", "");
+    vi.stubEnv("KV_REST_API_TOKEN", "");
+    vi.stubEnv("SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pass@example.invalid:6543/postgres");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(hasSharedState()).toBe(true);
+    expect(createSharedState()).toBeDefined();
+    expect(getStorage()).toBeDefined();
   });
 });
 
@@ -204,7 +223,9 @@ describe("storage row mapping and configuration", () => {
     ).toBeNull();
   });
 
-  it("uses in-memory storage outside production and fails loudly in production without Supabase", () => {
+  it("uses in-memory storage outside production and fails loudly in production without a database", () => {
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("SUPABASE_DB_URL", "");
     vi.stubEnv("SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
@@ -213,5 +234,17 @@ describe("storage row mapping and configuration", () => {
 
     vi.stubEnv("NODE_ENV", "test");
     expect(getStorage()).toBeDefined();
+  });
+
+  it("normalises Postgres Date columns in report rows", () => {
+    const mapped = mapReportRow({
+      slug: "abcdefghij",
+      workload: SAMPLE_WORKLOAD,
+      results,
+      catalog_checked_at: new Date("2026-12-20T00:00:00.000Z"),
+      created_at: new Date("2026-12-20T10:00:00.000Z"),
+    });
+    expect(mapped?.catalogCheckedAt).toBe("2026-12-20");
+    expect(mapped?.createdAt).toBe("2026-12-20T10:00:00.000Z");
   });
 });

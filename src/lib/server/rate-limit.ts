@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createRedis } from "./redis";
+import { createSharedState } from "./redis";
 import { getConfig } from "./config";
 
 export interface RateLimitRule {
@@ -45,18 +45,17 @@ export async function checkRateLimit(
   // One counter per rule: the burst and daily windows must not share a key,
   // or the shorter TTL would erase the longer window's count.
   const key = `ratelimit:${bucket}:${rule.limit}:${rule.windowSeconds}:${identifier}`;
-  const redis = createRedis();
-  const count = await redis.incr(key);
-  if (count === 1) {
-    await redis.expire(key, rule.windowSeconds);
-  }
+  const backend = createSharedState();
+  const { count, ttlSeconds } = await backend.incrementWindow(
+    key,
+    rule.windowSeconds,
+  );
   if (count > rule.limit) {
-    const ttl = await redis.ttl(key);
     return {
       success: false,
       limit: rule.limit,
       remaining: 0,
-      retryAfterSeconds: Math.max(1, ttl > 0 ? ttl : rule.windowSeconds),
+      retryAfterSeconds: Math.max(1, ttlSeconds),
     };
   }
   return {

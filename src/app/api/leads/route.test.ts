@@ -77,6 +77,8 @@ beforeEach(async () => {
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("SUPABASE_DB_URL", "");
   await seedReport();
 });
 
@@ -328,7 +330,7 @@ describe("POST /api/leads — validation, report checks and abuse limits", () =>
     expect(getMemoryRedisValue("lead-sentinel")).toBeNull();
   });
 
-  it("returns 503 rate_limit_unavailable in production without shared Redis even when Supabase is configured", async () => {
+  it("returns 503 rate_limit_unavailable in production without shared Redis even when Supabase REST is configured", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");

@@ -267,6 +267,20 @@ describe("LLM cost reservation math", () => {
     expect(actualIntakeCostUsd("mystery-model", 1000, 500)).toBeNull();
   });
 
+  it("prices known gateway intake models so budget reconciliation stays accurate", () => {
+    const short = estimateWorstCaseUsd(6000, 100, "deepseek/deepseek-v4.1-flash-1214");
+    const long = estimateWorstCaseUsd(6000, 1900, "deepseek/deepseek-v4.1-flash-1214");
+    expect(short).toBeGreaterThan(0);
+    expect(long).toBeGreaterThan(short);
+    expect(short).toBeLessThan(UNKNOWN_MODEL_WORST_CASE_USD);
+    expect(
+      actualIntakeCostUsd("deepseek/deepseek-v4.1-flash-1214", 2000, 500),
+    ).toBeCloseTo((2000 * 0.3 + 500 * 1.2) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd("deepseek/deepseek-v4.1-flash-1214", 2000, null),
+    ).toBeNull();
+  });
+
   it("reconciles against provider-reported token usage", () => {
     const model = getModel("claude-sonnet-5.5");
     expect(actualIntakeCostUsd("claude-sonnet-5.5", 1200, 350)).toBeCloseTo(

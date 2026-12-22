@@ -8,7 +8,7 @@ import {
   hashIp,
   type RateLimitRule,
 } from "@/lib/server/rate-limit";
-import { hasSharedRedis } from "@/lib/server/redis";
+import { hasSharedState } from "@/lib/server/redis";
 import {
   reconcileBudget,
   reserveBudget,
@@ -75,9 +75,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  // Without shared Redis in production the daily cap would be per-instance,
-  // so we fail closed instead of risking spend above $5/day.
-  if (config.nodeEnv === "production" && !hasSharedRedis()) {
+  // Without shared rate-limit/budget state (Postgres or Redis) in production
+  // the daily cap would be per-instance, so fail closed instead of risking
+  // spend above $5/day.
+  if (config.nodeEnv === "production" && !hasSharedState()) {
     return jsonError(
       503,
       "ai_unavailable",

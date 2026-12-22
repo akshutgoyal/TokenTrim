@@ -12,6 +12,33 @@ import { MAX_INTAKE_OUTPUT_TOKENS } from "./prompt";
 export const UNKNOWN_MODEL_WORST_CASE_USD = 0.01;
 
 /**
+ * Gateway model ids (e.g. OpenRouter slugs) are not part of the cost-engine
+ * catalog, but the intake budget still needs a defensible price. These use
+ * DeepSeek's official peak list rates for V4.1 Flash, which are conservative
+ * relative to the gateway's current promotional pricing.
+ */
+const GATEWAY_INTAKE_PRICING: Record<
+  string,
+  { inputPerM: number; outputPerM: number }
+> = {
+  "deepseek/deepseek-v4.1-flash": { inputPerM: 0.3, outputPerM: 1.2 },
+  "deepseek/deepseek-v4.1-flash-1214": { inputPerM: 0.3, outputPerM: 1.2 },
+};
+
+function intakePricing(
+  modelId: string,
+): { inputPerM: number; outputPerM: number } | null {
+  const catalogModel = MODELS_BY_ID.get(modelId);
+  if (catalogModel) {
+    return {
+      inputPerM: catalogModel.pricing.inputPerM,
+      outputPerM: catalogModel.pricing.outputPerM,
+    };
+  }
+  return GATEWAY_INTAKE_PRICING[modelId] ?? null;
+}
+
+/**
  * Conservative worst-case cost of one intake call: assumes ~3 characters per
  * token for input, adds framing overhead, and reserves the full output cap.
  * Returns a flat conservative reserve when the configured model is not in the
@@ -23,32 +50,32 @@ export function estimateWorstCaseUsd(
   modelId: string,
   maxOutputTokens: number = MAX_INTAKE_OUTPUT_TOKENS,
 ): number {
-  const model = MODELS_BY_ID.get(modelId);
-  if (!model) return UNKNOWN_MODEL_WORST_CASE_USD;
+  const pricing = intakePricing(modelId);
+  if (!pricing) return UNKNOWN_MODEL_WORST_CASE_USD;
   const inputTokens = Math.ceil((systemPromptChars + descriptionChars) / 3) + 120;
   const cost =
-    (inputTokens * model.pricing.inputPerM +
-      maxOutputTokens * model.pricing.outputPerM) /
+    (inputTokens * pricing.inputPerM +
+      maxOutputTokens * pricing.outputPerM) /
     1_000_000;
   return cost;
 }
 
 /**
  * Actual cost from provider-reported usage. Returns null when the model is
- * outside the catalog or when usage is incomplete; callers then keep the full
- * worst-case reservation so the daily cap stays conservative.
+ * outside the known price table or when usage is incomplete; callers then keep
+ * the full worst-case reservation so the daily cap stays conservative.
  */
 export function actualIntakeCostUsd(
   modelId: string,
   promptTokens: number | null,
   completionTokens: number | null,
 ): number | null {
-  const model = MODELS_BY_ID.get(modelId);
-  if (!model) return null;
+  const pricing = intakePricing(modelId);
+  if (!pricing) return null;
   if (promptTokens === null || completionTokens === null) return null;
   return (
-    (promptTokens * model.pricing.inputPerM +
-      completionTokens * model.pricing.outputPerM) /
+    (promptTokens * pricing.inputPerM +
+      completionTokens * pricing.outputPerM) /
     1_000_000
   );
 }
