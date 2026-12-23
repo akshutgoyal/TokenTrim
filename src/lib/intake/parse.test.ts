@@ -10,7 +10,6 @@ import {
   buildIntakeUserMessage,
 } from "./prompt";
 import {
-  UNKNOWN_MODEL_WORST_CASE_USD,
   actualIntakeCostUsd,
   estimateWorstCaseUsd,
   normalizeIntakePayload,
@@ -260,10 +259,29 @@ describe("LLM cost reservation math", () => {
     expect(short).toBeGreaterThan(0);
   });
 
-  it("returns a flat conservative reserve for models outside the catalog", () => {
-    expect(estimateWorstCaseUsd(5000, 500, "mystery-model")).toBe(
-      UNKNOWN_MODEL_WORST_CASE_USD,
+  it("reserves the highest published rate for unknown models so they cannot under-reserve", () => {
+    const systemChars = 5000;
+    const descriptionChars = 500;
+    const inputTokens = Math.ceil((systemChars + descriptionChars) / 3) + 120;
+    const maxInputPerM = Math.max(...MODELS.map((model) => model.pricing.inputPerM));
+    const maxOutputPerM = Math.max(...MODELS.map((model) => model.pricing.outputPerM));
+    const expected =
+      (inputTokens * maxInputPerM +
+        MAX_INTAKE_OUTPUT_TOKENS * maxOutputPerM) /
+      1_000_000;
+
+    const unknown = estimateWorstCaseUsd(systemChars, descriptionChars, "mystery-model");
+    expect(unknown).toBeCloseTo(expected, 12);
+    expect(unknown).toBeGreaterThanOrEqual(
+      estimateWorstCaseUsd(systemChars, descriptionChars, "gpt-6.3-astra"),
     );
+    expect(unknown).toBeGreaterThan(
+      estimateWorstCaseUsd(systemChars, descriptionChars, "global.anthropic.claude-sonnet-5-6"),
+    );
+    expect(unknown).toBeGreaterThan(0.1);
+    expect(
+      estimateWorstCaseUsd(systemChars, 1900, "mystery-model"),
+    ).toBeGreaterThan(estimateWorstCaseUsd(systemChars, 10, "mystery-model"));
     expect(actualIntakeCostUsd("mystery-model", 1000, 500)).toBeNull();
   });
 
@@ -272,12 +290,61 @@ describe("LLM cost reservation math", () => {
     const long = estimateWorstCaseUsd(6000, 1900, "deepseek/deepseek-v4.1-flash-1214");
     expect(short).toBeGreaterThan(0);
     expect(long).toBeGreaterThan(short);
-    expect(short).toBeLessThan(UNKNOWN_MODEL_WORST_CASE_USD);
+    expect(short).toBeLessThan(estimateWorstCaseUsd(6000, 100, "mystery-model"));
     expect(
       actualIntakeCostUsd("deepseek/deepseek-v4.1-flash-1214", 2000, 500),
     ).toBeCloseTo((2000 * 0.3 + 500 * 1.2) / 1_000_000, 12);
     expect(
       actualIntakeCostUsd("deepseek/deepseek-v4.1-flash-1214", 2000, null),
+    ).toBeNull();
+  });
+
+  it("prices Bedrock Claude Sonnet 5.6 intake models, including the regional premium", () => {
+    const global = estimateWorstCaseUsd(
+      6000,
+      500,
+      "global.anthropic.claude-sonnet-5-6",
+    );
+    const regional = estimateWorstCaseUsd(6000, 500, "in.anthropic.claude-sonnet-5-6");
+    const expectedGlobal =
+      ((Math.ceil((6000 + 500) / 3) + 120) * 2 +
+        MAX_INTAKE_OUTPUT_TOKENS * 10) /
+      1_000_000;
+    expect(global).toBeCloseTo(expectedGlobal, 12);
+    expect(regional).toBeGreaterThan(global);
+    expect(regional).toBeCloseTo(expectedGlobal * 1.1, 12);
+    expect(
+      actualIntakeCostUsd("global.anthropic.claude-sonnet-5-6", 1000, 500),
+    ).toBeCloseTo((1000 * 2 + 500 * 10) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd("in.anthropic.claude-sonnet-5-6", 1000, 500),
+    ).toBeCloseTo((1000 * 2.2 + 500 * 11) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd("anthropic.claude-sonnet-5-6", 1000, 500),
+    ).toBeCloseTo((1000 * 2.2 + 500 * 11) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd("global.anthropic.claude-sonnet-5-6", 1000, null),
+    ).toBeNull();
+
+    // BEDROCK_MODEL_ID accepts inference-profile and foundation-model ARNs;
+    // ARN forms resolve to the same published rates.
+    const profileArn =
+      "arn:aws:bedrock:ap-south-1:523948414839:inference-profile/global.anthropic.claude-sonnet-5-6";
+    const foundationArn =
+      "arn:aws:bedrock:ap-south-1::foundation-model/anthropic.claude-sonnet-5-6";
+    expect(estimateWorstCaseUsd(6000, 500, profileArn)).toBeCloseTo(expectedGlobal, 12);
+    expect(
+      actualIntakeCostUsd(profileArn, 1000, 500),
+    ).toBeCloseTo((1000 * 2 + 500 * 10) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd(foundationArn, 1000, 500),
+    ).toBeCloseTo((1000 * 2.2 + 500 * 11) / 1_000_000, 12);
+    expect(
+      actualIntakeCostUsd(
+        "arn:aws:bedrock:ap-south-1:523948414839:application-inference-profile/abc123",
+        1000,
+        500,
+      ),
     ).toBeNull();
   });
 

@@ -84,6 +84,10 @@ const VALID_BODY = { description: "A support chatbot on GPT with about 40k chats
 beforeEach(() => {
   resetMemoryRedis();
   resetMemoryStorage();
+  vi.stubEnv("INTAKE_PROVIDER", "");
+  vi.stubEnv("BEDROCK_MODEL_ID", "");
+  vi.stubEnv("BEDROCK_REGION", "");
+  vi.stubEnv("BEDROCK_ENDPOINT_URL", "");
   vi.stubEnv("OPENAI_API_KEY", "sk-test-key");
   vi.stubEnv("OPENAI_BASE_URL", "https://api.openai.com/v1");
   vi.stubEnv("INTAKE_MODEL", MODEL);
@@ -326,6 +330,21 @@ describe("POST /api/intake — input validation, AI toggles and abuse limits", (
     expect(getMemoryLlmCalls()[0]).toMatchObject({
       status: "budget_exceeded",
       actualCostUsd: 0,
+    });
+  });
+
+  it("reserves a frontier-rate ceiling for unknown configured models before calling the provider", async () => {
+    const fetchMock = stubFetch(async () => completionResponse());
+    vi.stubEnv("INTAKE_MODEL", "custom-frontier-model");
+    vi.stubEnv("LLM_DAILY_BUDGET_USD", "0.05");
+    const response = await postIntake(VALID_BODY);
+    expect(response.status).toBe(429);
+    expect((await readError(response)).code).toBe("budget_exhausted");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getMemoryRedisValue(budgetKey()) ?? 0).toBe(0);
+    expect(getMemoryLlmCalls()[0]).toMatchObject({
+      model: "custom-frontier-model",
+      status: "budget_exceeded",
     });
   });
 

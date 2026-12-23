@@ -1,4 +1,4 @@
-import { MODELS_BY_ID } from "../catalog/models";
+import { MODELS, MODELS_BY_ID } from "../catalog/models";
 import {
   intakeResultSchema,
   type IntakeResult,
@@ -9,40 +9,82 @@ import { MAX_INTAKE_OUTPUT_TOKENS } from "./prompt";
 /* Cost estimation for the budget guard                                */
 /* ------------------------------------------------------------------ */
 
-export const UNKNOWN_MODEL_WORST_CASE_USD = 0.01;
-
 /**
- * Gateway model ids (e.g. OpenRouter slugs) are not part of the cost-engine
- * catalog, but the intake budget still needs a defensible price. These use
- * DeepSeek's official peak list rates for V4.1 Flash, which are conservative
- * relative to the gateway's current promotional pricing.
+ * Provider model ids used for intake are not part of the cost-engine catalog,
+ * but the budget still needs a defensible price. Gateway models use DeepSeek's
+ * official peak list rates; Bedrock Claude Sonnet 5.6 uses the AWS offer rate
+ * card (global inference profile $2/$10, regional endpoints +10% = $2.20/$11).
  */
-const GATEWAY_INTAKE_PRICING: Record<
+const PROVIDER_INTAKE_PRICING: Record<
   string,
   { inputPerM: number; outputPerM: number }
 > = {
   "deepseek/deepseek-v4.1-flash": { inputPerM: 0.3, outputPerM: 1.2 },
   "deepseek/deepseek-v4.1-flash-1214": { inputPerM: 0.3, outputPerM: 1.2 },
+  "global.anthropic.claude-sonnet-5-6": { inputPerM: 2, outputPerM: 10 },
+  "anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
+  "in.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
+  "apac.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
+  "us.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
+  "eu.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
 };
+
+/**
+ * Highest published per-token rates the budget guard knows about. An intake
+ * model outside the price table reserves at this ceiling so configuring a
+ * custom or more expensive model can never under-reserve the daily cap.
+ */
+const MAX_KNOWN_INTAKE_PRICING = {
+  inputPerM: Math.max(
+    ...MODELS.map((model) => model.pricing.inputPerM),
+    ...Object.values(PROVIDER_INTAKE_PRICING).map((pricing) => pricing.inputPerM),
+  ),
+  outputPerM: Math.max(
+    ...MODELS.map((model) => model.pricing.outputPerM),
+    ...Object.values(PROVIDER_INTAKE_PRICING).map((pricing) => pricing.outputPerM),
+  ),
+};
+
+/**
+ * AWS Bedrock accepts inference-profile and foundation-model ARNs as model
+ * identifiers. Pricing is keyed by model id, so unwrap those ARNs to their
+ * trailing identifier before lookup. Unknown ARN kinds (e.g. application
+ * inference profiles) stay unpriced and reserve at the conservative ceiling.
+ */
+function canonicalModelId(modelId: string): string {
+  const trimmed = modelId.trim();
+  const match =
+    /^arn:aws[a-z-]*:bedrock:[^:]*:[^:]*:(?:inference-profile|foundation-model)\/(.+)$/.exec(
+      trimmed,
+    );
+  return match ? match[1] : trimmed;
+}
 
 function intakePricing(
   modelId: string,
 ): { inputPerM: number; outputPerM: number } | null {
-  const catalogModel = MODELS_BY_ID.get(modelId);
-  if (catalogModel) {
-    return {
-      inputPerM: catalogModel.pricing.inputPerM,
-      outputPerM: catalogModel.pricing.outputPerM,
-    };
+  const trimmed = modelId.trim();
+  const canonical = canonicalModelId(trimmed);
+  for (const id of canonical === trimmed ? [trimmed] : [trimmed, canonical]) {
+    const catalogModel = MODELS_BY_ID.get(id);
+    if (catalogModel) {
+      return {
+        inputPerM: catalogModel.pricing.inputPerM,
+        outputPerM: catalogModel.pricing.outputPerM,
+      };
+    }
+    const providerPricing = PROVIDER_INTAKE_PRICING[id];
+    if (providerPricing) return providerPricing;
   }
-  return GATEWAY_INTAKE_PRICING[modelId] ?? null;
+  return null;
 }
 
 /**
  * Conservative worst-case cost of one intake call: assumes ~3 characters per
- * token for input, adds framing overhead, and reserves the full output cap.
- * Returns a flat conservative reserve when the configured model is not in the
- * catalog, since we cannot price it from sourced numbers.
+ * token for input, adds framing overhead, and reserves the full output cap at
+ * the model's known rates. An unpriced model reserves at the highest known
+ * rate across the catalog and intake providers rather than a small flat
+ * constant, so an expensive custom model cannot slip under the $5/day cap.
  */
 export function estimateWorstCaseUsd(
   systemPromptChars: number,
@@ -50,8 +92,7 @@ export function estimateWorstCaseUsd(
   modelId: string,
   maxOutputTokens: number = MAX_INTAKE_OUTPUT_TOKENS,
 ): number {
-  const pricing = intakePricing(modelId);
-  if (!pricing) return UNKNOWN_MODEL_WORST_CASE_USD;
+  const pricing = intakePricing(modelId) ?? MAX_KNOWN_INTAKE_PRICING;
   const inputTokens = Math.ceil((systemPromptChars + descriptionChars) / 3) + 120;
   const cost =
     (inputTokens * pricing.inputPerM +

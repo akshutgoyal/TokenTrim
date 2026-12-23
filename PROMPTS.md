@@ -8,15 +8,17 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Endpoint | `POST {OPENAI_BASE_URL}/chat/completions` | OpenAI-compatible Chat Completions; server-only `fetch`. |
-| Model | `INTAKE_MODEL` (default `gpt-6-luna`) | Cheapest catalog model ($0.10 in / $0.50 out per 1M tokens, checked 2026-12-20). A parser does not need a frontier model. The live Lambda deployment sets `OPENAI_BASE_URL=https://openrouter.ai/api/v1` and `INTAKE_MODEL=deepseek/deepseek-v4.1-flash-1214`; its reasoning tokens share the same completion cap. |
+| Endpoint | AWS Bedrock Converse (`bedrock-runtime`, `BEDROCK_REGION` default `ap-south-1`) | Preferred provider: AWS SDK v3 `ConverseCommand`, server-only. `INTAKE_PROVIDER=openai` keeps the OpenAI-compatible `POST {OPENAI_BASE_URL}/chat/completions` fallback, and is what the live Lambda uses until the AWS billing block clears. |
+| Model | `BEDROCK_MODEL_ID` (default `global.anthropic.claude-sonnet-5-6`) | Claude Sonnet 5.6 on the global inference profile from `ap-south-1`; budget prices $2 in / $10 out per 1M tokens (AWS offer rate card, checked 2026-12-22). The OpenAI fallback uses `INTAKE_MODEL` (default `gpt-6-luna`). |
 | System message | Full prompt below | Fixed in code; users cannot edit it. |
 | User message | `description.trim().slice(0, 2000)` | Only the capped textarea is sent; no history, email, IP or form state. |
-| Structured output | `response_format: { type: "json_schema", json_schema: { name: "workload_extraction", strict: true, schema } }` | Server enforces the schema at sampling time. |
-| Output cap | `max_completion_tokens: 2500` | Bounds both latency and worst-case cost, with headroom for reasoning tokens on reasoning-style models such as DeepSeek V4.1 Flash. |
-| Timeout | 20 seconds via `AbortSignal.timeout` | A slow provider cannot hold the invocation open; the UI falls back to the manual form. |
-| Retries | None | One user click = at most one call. A retry doubles cost and latency; the manual form is the recovery path. |
-| Sampling | No `temperature` / `top_p` sent | Omitted deliberately for compatibility with reasoning-style endpoints; correctness comes from validation, not determinism of the LLM. |
+| Structured output | Converse `outputConfig.textFormat: { type: "json_schema", structure: { jsonSchema: { name: "workload_extraction", schema: JSON.stringify(INTAKE_JSON_SCHEMA) } } }` | Provider enforces the closed schema at sampling time. The OpenAI fallback sends `response_format: { type: "json_schema", json_schema: { strict: true, schema } }`. |
+| Output cap | `inferenceConfig.maxTokens: 2500` (OpenAI fallback: `max_completion_tokens: 2500`) | Bounds latency and worst-case cost; the $5/day budget reserves the full cap before the call. |
+| Timeout | 20 seconds via `AbortSignal.timeout` passed to the SDK/`fetch` call | A slow provider cannot hold the invocation open; the UI falls back to the manual form. |
+| Retries | None (`maxAttempts: 1`) | One user click = at most one provider request. A retry doubles cost and latency; the manual form is the recovery path. |
+| Sampling | Converse `temperature: 0` | Deterministic extraction; correctness still comes from Zod validation. The OpenAI fallback omits `temperature` for gateway compatibility. |
+
+With `INTAKE_PROVIDER=bedrock`, the Lambda execution role's `bedrock:InvokeModel` permission covers the global Sonnet 5.6 inference profile and foundation model, so no provider API key is stored in the function environment. **Current deployment status (checked 2026-12-23):** the Sonnet 5.6 model agreement is `ERROR: INVALID_PAYMENT_INSTRUMENT` because the AWS account lacks a valid payment instrument, so the live Lambda still sets `INTAKE_PROVIDER=openai` against OpenRouter and keeps intake working. Local development and tests use injected fakes for both providers.
 
 ## System prompt (verbatim, as assembled at runtime)
 

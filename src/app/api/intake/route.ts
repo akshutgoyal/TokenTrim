@@ -21,7 +21,10 @@ import {
   estimateWorstCaseUsd,
   parseIntakeOutput,
 } from "@/lib/intake/parse";
-import { IntakeProviderError, callIntakeModel } from "@/lib/intake/openai";
+import {
+  IntakeProviderError,
+  callIntakeModel,
+} from "@/lib/intake/provider";
 
 /**
  * POST /api/intake — one bounded LLM call that turns plain English into

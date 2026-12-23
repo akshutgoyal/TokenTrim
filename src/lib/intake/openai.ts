@@ -1,36 +1,17 @@
 import type { ServerConfig } from "../server/config";
 import {
+  INTAKE_TIMEOUT_MS,
+  IntakeProviderError,
+  asTokenCount,
+  isAbortLike,
+  type IntakeModelCall,
+} from "./errors";
+import {
   INTAKE_JSON_SCHEMA,
   INTAKE_SYSTEM_PROMPT,
   MAX_INTAKE_OUTPUT_TOKENS,
   buildIntakeUserMessage,
 } from "./prompt";
-
-export const INTAKE_TIMEOUT_MS = 20_000;
-
-export class IntakeProviderError extends Error {
-  readonly code: "ai_timeout" | "ai_error";
-  readonly httpStatus?: number;
-
-  constructor(
-    code: "ai_timeout" | "ai_error",
-    message: string,
-    httpStatus?: number,
-  ) {
-    super(message);
-    this.name = "IntakeProviderError";
-    this.code = code;
-    this.httpStatus = httpStatus;
-  }
-}
-
-export interface IntakeModelCall {
-  content: string;
-  model: string;
-  promptTokens: number | null;
-  completionTokens: number | null;
-  latencyMs: number;
-}
 
 interface ChatCompletionResponse {
   choices?: Array<{
@@ -43,27 +24,11 @@ interface ChatCompletionResponse {
   };
 }
 
-function asTokenCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? Math.round(value)
-    : null;
-}
-
-function isAbortLike(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  return (
-    error.name === "TimeoutError" ||
-    error.name === "AbortError" ||
-    error.message.toLowerCase().includes("timeout")
-  );
-}
-
 /**
- * One structured-output call to the configured OpenAI-compatible endpoint.
- * The prompt is fixed, the output is bounded, and the request times out after
- * 20 seconds so a slow provider cannot hold a serverless invocation open.
+ * One structured-output call to an OpenAI-compatible Chat Completions
+ * endpoint (used by the OpenAI provider and any compatible gateway).
  */
-export async function callIntakeModel(
+export async function callOpenAICompatibleIntakeModel(
   description: string,
   config: ServerConfig,
   fetchImpl: typeof fetch = fetch,

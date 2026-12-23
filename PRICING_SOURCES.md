@@ -69,6 +69,15 @@ Source: <https://api-docs.deepseek.com/quick_start/pricing> — checked 2026-12-
 - deepseek-flash (DeepSeek-V4.1-Flash-1214): input $0.30 (cache miss) / output $1.20 per 1M tokens (peak); cache hit $0.006; off-peak $0.15 / $0.60 / $0.003 — <https://api-docs.deepseek.com/quick_start/pricing> — checked 2026-12-20
 - Note: DeepSeek's current API exposes two models (Flash and V4 Pro); no batch pricing is listed. Peak hours are 01:00–04:00 and 06:00–10:00 UTC Monday–Friday — <https://api-docs.deepseek.com/quick_start/pricing> — checked 2026-12-20
 
+## Intake models (budget guard only)
+
+These provider model ids are used by `POST /api/intake`, not offered in the cost-engine catalog. They power the worst-case reservation and actual-cost reconciliation for the hard $5/day cap.
+
+- AWS Bedrock Claude Sonnet 5.6 — global inference profile `global.anthropic.claude-sonnet-5-6`: input $2.00 / output $10.00 per 1M tokens; cache read $0.10; 5-minute cache write $2.50; batch $1.00 / $5.00 — `aws bedrock list-foundation-model-agreement-offers --region ap-south-1 --model-id anthropic.claude-sonnet-5-6` (offer `offer-fzx3gfvft66rs`), <https://aws.amazon.com/bedrock/pricing/> — checked 2026-12-22
+- AWS Bedrock Claude Sonnet 5.6 — regional endpoints (e.g. `in.anthropic.claude-sonnet-5-6`, foundation model `anthropic.claude-sonnet-5-6`): +10% over global — input $2.20 / output $11.00 per 1M tokens; cache read $0.11; 5-minute cache write $2.75; batch $1.10 / $5.50 — same offer rate card — checked 2026-12-22
+- Gateway fallback (`INTAKE_PROVIDER=openai`) `deepseek/deepseek-v4.1-flash` and `deepseek/deepseek-v4.1-flash-1214`: input $0.30 / output $1.20 per 1M tokens (DeepSeek peak list rates) — <https://api-docs.deepseek.com/quick_start/pricing> — checked 2026-12-22
+- The Bedrock provider defaults to the global profile, and its budget pricing also unwraps inference-profile/foundation-model ARNs to these rates. Budget reservation assumes the full 2,500 output tokens; actual cost is reconciled from Converse `usage.inputTokens` / `usage.outputTokens`. The current live Lambda still runs the OpenRouter fallback (`deepseek/deepseek-v4.1-flash-1214`): AWS reports the Sonnet 5.6 model agreement as `ERROR: INVALID_PAYMENT_INSTRUMENT` (checked 2026-12-23), so Sonnet cannot be invoked from this account yet.
+
 ## Together AI (open-weight models)
 
 Source: <https://www.together.ai/pricing> (Serverless Inference, price per 1M tokens) and <https://docs.together.ai/docs/batch-inference> — checked 2026-12-20. Together's 50% batch discount applies only to selected audio models, so chat-model batch savings are treated as zero.

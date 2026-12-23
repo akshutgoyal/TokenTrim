@@ -3,10 +3,15 @@
  * Never import this module from a client component.
  */
 
+export type IntakeProvider = "openai" | "bedrock";
+
 export interface ServerConfig {
+  intakeProvider: IntakeProvider;
   openaiApiKey: string;
   openaiBaseUrl: string;
   intakeModel: string;
+  bedrockRegion: string;
+  bedrockEndpointUrl: string;
   llmEnabled: boolean;
   llmDailyBudgetUsd: number;
   supabaseUrl: string;
@@ -24,7 +29,15 @@ export interface ServerConfig {
 
 /** Hard ceiling for the LLM budget, regardless of environment overrides. */
 export const HARD_DAILY_BUDGET_USD = 5;
+export const DEFAULT_INTAKE_PROVIDER: IntakeProvider = "openai";
 export const DEFAULT_INTAKE_MODEL = "gpt-6-luna";
+export const DEFAULT_BEDROCK_MODEL_ID = "global.anthropic.claude-sonnet-5-6";
+export const DEFAULT_BEDROCK_REGION = "ap-south-1";
+
+function resolveIntakeProvider(): IntakeProvider {
+  const raw = (process.env.INTAKE_PROVIDER ?? "").trim().toLowerCase();
+  return raw === "bedrock" ? "bedrock" : DEFAULT_INTAKE_PROVIDER;
+}
 
 function trimTrailingSlash(value: string): string {
   return value.trim().replace(/\/+$/, "");
@@ -49,16 +62,32 @@ function resolveDailyBudget(): number {
 }
 
 export function getConfig(): ServerConfig {
+  const intakeProvider = resolveIntakeProvider();
   const openaiApiKey = (process.env.OPENAI_API_KEY ?? "").trim();
+  const bedrockRegion =
+    (
+      process.env.BEDROCK_REGION ||
+      process.env.AWS_REGION ||
+      process.env.AWS_DEFAULT_REGION ||
+      ""
+    ).trim() || DEFAULT_BEDROCK_REGION;
+  const intakeModel =
+    intakeProvider === "bedrock"
+      ? (process.env.BEDROCK_MODEL_ID ?? "").trim() || DEFAULT_BEDROCK_MODEL_ID
+      : (process.env.INTAKE_MODEL ?? "").trim() || DEFAULT_INTAKE_MODEL;
+  const providerConfigured =
+    intakeProvider === "bedrock" ? true : openaiApiKey.length > 0;
   return {
+    intakeProvider,
     openaiApiKey,
     openaiBaseUrl: trimTrailingSlash(
       (process.env.OPENAI_BASE_URL ?? "").trim() ||
         "https://api.openai.com/v1",
     ),
-    intakeModel:
-      (process.env.INTAKE_MODEL ?? "").trim() || DEFAULT_INTAKE_MODEL,
-    llmEnabled: process.env.LLM_ENABLED !== "false" && openaiApiKey.length > 0,
+    intakeModel,
+    bedrockRegion,
+    bedrockEndpointUrl: (process.env.BEDROCK_ENDPOINT_URL ?? "").trim(),
+    llmEnabled: process.env.LLM_ENABLED !== "false" && providerConfigured,
     llmDailyBudgetUsd: resolveDailyBudget(),
     supabaseUrl: trimTrailingSlash(
       process.env.SUPABASE_URL ??
