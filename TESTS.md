@@ -1,12 +1,12 @@
 # Tests
 
-TokenTrim has **108 automated tests across 15 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process shared-state stand-in and in-process report/lead storage outside production; route tests stub `fetch`, the AWS Bedrock client, environment variables and Resend.
+TokenTrim has **115 automated tests across 16 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process shared-state stand-in and in-process report/lead storage outside production; route tests stub `fetch`, the AWS Bedrock client, environment variables and Resend.
 
 ## How to run
 
 ```bash
 pnpm install
-pnpm test                       # run all 108 tests once
+pnpm test                       # run all 115 tests once
 pnpm test:watch                 # watch mode while developing
 pnpm vitest run src/lib/engine/analyze.test.ts   # one file
 pnpm lint && pnpm typecheck && pnpm build         # what CI runs around the tests
@@ -19,6 +19,7 @@ Requirements covered by this suite:
 - **Cost engine (≥5 tests):** 18 tests in `src/lib/engine/` — `cost.test.ts` (9) and `analyze.test.ts` (9), including the catalog-wide no-double-counting invariant.
 - **LLM output validation (≥2 tests):** 18 dedicated tests across `src/lib/schema/intake.test.ts` (6) and `src/lib/intake/parse.test.ts` (12), plus route tests in `src/app/api/intake/route.test.ts` that exercise non-JSON, schema-invalid and empty-line model responses end to end, and provider-contract tests for both the OpenAI-compatible fallback and AWS Bedrock Converse.
 - **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, Bedrock access-denied/timeout handling, and production fail-closed checks for storage, shared state (Postgres/Redis), and the LLM budget.
+- **Client-state reliability:** 7 tests in `src/lib/store/workload-store.test.ts` cover persisted localStorage draft validation, repair/drop of stale or corrupt lines and metadata, stale-result invalidation, and result schema/catalog checks on hydration.
 
 ## Test map
 
@@ -30,6 +31,7 @@ Requirements covered by this suite:
 | `src/lib/schema/intake.test.ts` | 6 | LLM output schema |
 | `src/lib/intake/parse.test.ts` | 12 | LLM parsing, prompt/schema contract, budget math |
 | `src/lib/intake/bedrock.test.ts` | 6 | AWS Bedrock Converse request, usage and error mapping |
+| `src/lib/store/workload-store.test.ts` | 7 | Persisted draft sanitization and store merge |
 | `src/lib/server/rate-limit.test.ts` | 13 | Rate limits, IP hashing, budget guard, storage/Postgres config |
 | `src/lib/server/email.test.ts` | 6 | Email builder and Resend adapter |
 | `src/lib/og/data.test.ts` | 1 | PII-free OG data |
@@ -39,7 +41,7 @@ Requirements covered by this suite:
 | `src/app/api/intake/route.bedrock.test.ts` | 6 | AI intake API with Bedrock Claude Sonnet 5.6 (mocked SDK) |
 | `src/app/api/leads/route.test.ts` | 9 | Lead capture API |
 | `src/lib/examples.test.ts` | 2 | Manual example workload validity |
-| **Total** | **108** | |
+| **Total** | **115** | |
 
 ## Every automated test
 
@@ -204,6 +206,18 @@ Presentation helpers for USD, per-request prices, percentages and compact counts
 - returns 502 ai_error, logs the provider failure and refunds the reservation when Bedrock denies access
 - returns 504 ai_timeout and refunds the reservation when Bedrock times out
 - honours LLM_ENABLED=false and the daily budget guard before calling Bedrock
+
+### `src/lib/store/workload-store.test.ts` — 7 tests
+
+Persisted browser-state hardening: valid drafts round-trip unchanged; stale model ids, invalid enums/numbers and malformed metadata are repaired; duplicate ids and oversized line lists are handled; unsalvageable drafts fall back to one empty line; valid matching results survive rehydration while corrupt, wrong-version or missing-model results are dropped.
+
+- keeps a valid persisted line and its review metadata unchanged
+- repairs stale model ids, invalid enums, bad numbers and malformed metadata
+- recovers provider from a known model, deduplicates ids and caps line count
+- falls back to one empty line when nothing in the draft is salvageable
+- restores a valid draft and matching engine result through the store merge option
+- drops corrupt results and sanitizes metadata, description and stale markers
+- rejects results from another engine version or referencing missing models
 
 ### `src/lib/examples.test.ts` — 2 tests
 

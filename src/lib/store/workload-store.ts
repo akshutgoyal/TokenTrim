@@ -3,15 +3,32 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
-import { modelsByProvider } from "@/lib/catalog/models";
+import { MODELS_BY_ID, modelsByProvider } from "@/lib/catalog/models";
+import {
+  MODEL_CLASSES,
+  PROVIDERS,
+  QUALITY_REQUIREMENTS,
+  QUALITY_TIERS,
+  TASK_TYPES,
+  type Provider,
+} from "@/lib/catalog/types";
 import { EXAMPLE_WORKLOAD } from "@/lib/examples";
 import { ENGINE_VERSION, analyzeWorkload } from "@/lib/engine/analyze";
-import type {
-  ReportResult,
-  WorkloadLine,
+import {
+  LEVER_IDS,
+  type LeverId,
+  type ReportResult,
+  type WorkloadLine,
 } from "@/lib/engine/types";
-import { workloadSchema } from "@/lib/schema/workload";
-import type { InferableField } from "@/lib/schema/intake";
+import { INFERABLE_FIELDS, type InferableField } from "@/lib/schema/intake";
+import {
+  MAX_INTAKE_CHARS,
+  MAX_REQUESTS_PER_MONTH,
+  MAX_TOKENS_PER_REQUEST,
+  MAX_WORKLOAD_LINES,
+  workloadLineSchema,
+  workloadSchema,
+} from "@/lib/schema/workload";
 
 /** A workload line plus review metadata that never leaves the client. */
 export interface EditableLine extends WorkloadLine {
@@ -108,6 +125,353 @@ export function toWorkloadLines(lines: EditableLine[]): WorkloadLine[] {
     repeatedPrefixShare: line.repeatedPrefixShare,
     batchEligibleShare: line.batchEligibleShare,
   }));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOneOf<T extends string>(
+  value: unknown,
+  values: readonly T[],
+): value is T {
+  return typeof value === "string" && (values as readonly string[]).includes(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function sanitizeDraftInt(value: unknown, max: number): number {
+  if (!isFiniteNumber(value)) return 0;
+  return Math.min(max, Math.max(0, Math.trunc(value)));
+}
+
+function sanitizeDraftShare(value: unknown): number {
+  if (!isFiniteNumber(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function sanitizePersistedLine(
+  raw: unknown,
+  seenIds: Set<string>,
+): { line: EditableLine | null; repaired: boolean } {
+  if (!isRecord(raw)) return { line: null, repaired: true };
+  let repaired = false;
+
+  // A saved draft can outlive a catalog edit or be hand-edited in devtools.
+  // Repair the fields the editor dereferences instead of letting an unknown
+  // model id crash `getModel` during hydration.
+  const rawModelId =
+    typeof raw.modelId === "string" ? raw.modelId.trim().slice(0, 80) : "";
+  const rawModel = rawModelId ? MODELS_BY_ID.get(rawModelId) : undefined;
+  let provider: Provider;
+  if (isOneOf(raw.provider, PROVIDERS)) {
+    provider = raw.provider;
+  } else {
+    provider = rawModel?.provider ?? "openai";
+    repaired = true;
+  }
+  const modelId =
+    rawModel && rawModel.provider === provider
+      ? rawModel.id
+      : defaultModelIdForProvider(provider);
+  if (raw.modelId !== modelId) repaired = true;
+
+  let id = typeof raw.id === "string" ? raw.id.trim().slice(0, 64) : "";
+  if (!id || seenIds.has(id)) {
+    do {
+      id = `line-${nanoid(8)}`;
+    } while (seenIds.has(id));
+  }
+  if (raw.id !== id) repaired = true;
+  seenIds.add(id);
+
+  const requestsPerMonth = sanitizeDraftInt(
+    raw.requestsPerMonth,
+    MAX_REQUESTS_PER_MONTH,
+  );
+  if (raw.requestsPerMonth !== requestsPerMonth) repaired = true;
+  const inputTokensPerRequest = sanitizeDraftInt(
+    raw.inputTokensPerRequest,
+    MAX_TOKENS_PER_REQUEST,
+  );
+  if (raw.inputTokensPerRequest !== inputTokensPerRequest) repaired = true;
+  const outputTokensPerRequest = sanitizeDraftInt(
+    raw.outputTokensPerRequest,
+    MAX_TOKENS_PER_REQUEST,
+  );
+  if (raw.outputTokensPerRequest !== outputTokensPerRequest) repaired = true;
+  const repeatedPrefixShare = sanitizeDraftShare(raw.repeatedPrefixShare);
+  if (raw.repeatedPrefixShare !== repeatedPrefixShare) repaired = true;
+  const batchEligibleShare = sanitizeDraftShare(raw.batchEligibleShare);
+  if (raw.batchEligibleShare !== batchEligibleShare) repaired = true;
+
+  const taskType = isOneOf(raw.taskType, TASK_TYPES) ? raw.taskType : "chat";
+  if (raw.taskType !== taskType) repaired = true;
+  const qualityRequirement = isOneOf(raw.qualityRequirement, QUALITY_REQUIREMENTS)
+    ? raw.qualityRequirement
+    : "good-enough";
+  if (raw.qualityRequirement !== qualityRequirement) repaired = true;
+
+  let label: string | undefined;
+  if (typeof raw.label === "string") {
+    const trimmed = raw.label.trim().slice(0, 80);
+    if (trimmed.length > 0) label = trimmed;
+    if (trimmed !== raw.label && !(raw.label === "" && trimmed === "")) {
+      repaired = true;
+    }
+  } else if (raw.label !== undefined) {
+    repaired = true;
+  }
+
+  let inferredFields: InferableField[] | undefined;
+  if (raw.inferredFields !== undefined) {
+    if (Array.isArray(raw.inferredFields)) {
+      const valid = raw.inferredFields.filter((item): item is InferableField =>
+        isOneOf(item, INFERABLE_FIELDS),
+      );
+      const unique = Array.from(new Set(valid));
+      inferredFields = unique;
+      if (JSON.stringify(unique) !== JSON.stringify(raw.inferredFields)) {
+        repaired = true;
+      }
+    } else {
+      repaired = true;
+    }
+  }
+
+  let assumptions: string[] | undefined;
+  if (raw.assumptions !== undefined) {
+    if (Array.isArray(raw.assumptions)) {
+      const cleaned = raw.assumptions
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim().slice(0, 240))
+        .filter((item) => item.length > 0)
+        .slice(0, 6);
+      assumptions = cleaned;
+      if (JSON.stringify(cleaned) !== JSON.stringify(raw.assumptions)) {
+        repaired = true;
+      }
+    } else {
+      repaired = true;
+    }
+  }
+
+  const line: EditableLine = {
+    id,
+    provider,
+    modelId,
+    requestsPerMonth,
+    inputTokensPerRequest,
+    outputTokensPerRequest,
+    taskType,
+    qualityRequirement,
+    repeatedPrefixShare,
+    batchEligibleShare,
+    ...(label !== undefined ? { label } : {}),
+    ...(inferredFields !== undefined ? { inferredFields } : {}),
+    ...(assumptions !== undefined ? { assumptions } : {}),
+  };
+  return { line, repaired };
+}
+
+/**
+ * Validate and repair a localStorage draft against the current catalog and
+ * schemas. Valid drafts pass through unchanged; corrupt, truncated or stale
+ * entries are repaired where possible, dropped when not, and always leave at
+ * least one editable line.
+ */
+export function sanitizePersistedLines(raw: unknown): {
+  lines: EditableLine[];
+  repaired: boolean;
+} {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { lines: [makeEmptyLine("line-1")], repaired: true };
+  }
+  let repaired = raw.length > MAX_WORKLOAD_LINES;
+  const seenIds = new Set<string>();
+  const lines: EditableLine[] = [];
+  for (const entry of raw.slice(0, MAX_WORKLOAD_LINES)) {
+    const result = sanitizePersistedLine(entry, seenIds);
+    if (!result.line) {
+      repaired = true;
+      continue;
+    }
+    if (result.repaired) repaired = true;
+    lines.push(result.line);
+  }
+  if (lines.length === 0) {
+    return { lines: [makeEmptyLine("line-1")], repaired: true };
+  }
+  return { lines, repaired };
+}
+
+function hasLeverTotals(value: unknown): value is Record<LeverId, number> {
+  return (
+    isRecord(value) && LEVER_IDS.every((id) => isFiniteNumber(value[id]))
+  );
+}
+
+function isValidModelOption(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.modelId === "string" &&
+    MODELS_BY_ID.has(value.modelId) &&
+    isOneOf(value.provider, PROVIDERS) &&
+    typeof value.name === "string" &&
+    isOneOf(value.modelClass, MODEL_CLASSES) &&
+    isOneOf(value.qualityTier, QUALITY_TIERS) &&
+    isFiniteNumber(value.monthlyCost) &&
+    isFiniteNumber(value.costPerRequest) &&
+    typeof value.isCurrent === "boolean" &&
+    typeof value.isRecommended === "boolean" &&
+    typeof value.tradeoff === "string"
+  );
+}
+
+function isValidReportLine(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value.lineId !== "string" || value.lineId.length === 0) return false;
+  if (!workloadLineSchema.safeParse(value.input).success) return false;
+  if (
+    typeof value.currentModelId !== "string" ||
+    !MODELS_BY_ID.has(value.currentModelId) ||
+    typeof value.recommendedModelId !== "string" ||
+    !MODELS_BY_ID.has(value.recommendedModelId)
+  ) {
+    return false;
+  }
+  if (
+    typeof value.currentModelName !== "string" ||
+    typeof value.recommendedModelName !== "string" ||
+    !isOneOf(value.currentProvider, PROVIDERS) ||
+    !isOneOf(value.recommendedProvider, PROVIDERS)
+  ) {
+    return false;
+  }
+  for (const key of [
+    "currentMonthlyCost",
+    "recommendedStandardMonthlyCost",
+    "optimizedMonthlyCost",
+    "monthlySavings",
+    "annualSavings",
+    "savingsRate",
+  ]) {
+    if (!isFiniteNumber(value[key])) return false;
+  }
+  if (!hasLeverTotals(value.leverSavings)) return false;
+  if (
+    value.routedModelId !== null &&
+    (typeof value.routedModelId !== "string" ||
+      !MODELS_BY_ID.has(value.routedModelId))
+  ) {
+    return false;
+  }
+  if (
+    !Array.isArray(value.topOptions) ||
+    !value.topOptions.every(isValidModelOption)
+  ) {
+    return false;
+  }
+  return typeof value.reason === "string" && typeof value.qualityMismatch === "boolean";
+}
+
+function isValidEngineAssumptions(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.leverOrder) &&
+    value.leverOrder.length === LEVER_IDS.length &&
+    value.leverOrder.every((id, index) => id === LEVER_IDS[index]) &&
+    isFiniteNumber(value.routingEasyShare) &&
+    isFiniteNumber(value.committedCapacityDiscount) &&
+    Array.isArray(value.routingEnabledFor) &&
+    value.routingEnabledFor.every((requirement) =>
+      isOneOf(requirement, QUALITY_REQUIREMENTS),
+    ) &&
+    typeof value.cacheWrites === "string" &&
+    typeof value.batchRules === "string"
+  );
+}
+
+export function sanitizePersistedResult(value: unknown): ReportResult | null {
+  if (!isRecord(value) || value.engineVersion !== ENGINE_VERSION) return null;
+  if (!isRecord(value.totals)) return null;
+  for (const key of [
+    "currentMonthlyCost",
+    "optimizedMonthlyCost",
+    "monthlySavings",
+    "annualSavings",
+    "savingsRate",
+  ]) {
+    if (!isFiniteNumber(value.totals[key])) return null;
+  }
+  if (!hasLeverTotals(value.leverTotals)) return null;
+  if (!isValidEngineAssumptions(value.assumptions)) return null;
+  if (
+    !Array.isArray(value.lines) ||
+    value.lines.length === 0 ||
+    value.lines.length > MAX_WORKLOAD_LINES ||
+    !value.lines.every(isValidReportLine)
+  ) {
+    return null;
+  }
+  return value as unknown as ReportResult;
+}
+
+function sanitizeIntakeMeta(value: unknown): IntakeMeta | null {
+  if (!isRecord(value)) return null;
+  const summary =
+    typeof value.summary === "string" && value.summary.trim()
+      ? value.summary.trim().slice(0, 400)
+      : undefined;
+  const model =
+    typeof value.model === "string" && value.model.trim()
+      ? value.model.trim().slice(0, 120)
+      : undefined;
+  const extractedAt = typeof value.extractedAt === "string" ? value.extractedAt : "";
+  if (!summary && !model && !extractedAt) return null;
+  return {
+    ...(summary ? { summary } : {}),
+    ...(model ? { model } : {}),
+    extractedAt,
+  };
+}
+
+/**
+ * Merge a persisted draft over fresh state without trusting localStorage.
+ * Keeps a valid result only when it matches the current engine version and
+ * catalog; repairs drafts against the current directory of models.
+ */
+export function mergePersistedState<T extends WorkloadStoreState>(
+  persisted: unknown,
+  current: T,
+): T {
+  if (!isRecord(persisted)) return current;
+  const { lines, repaired } = sanitizePersistedLines(persisted.lines);
+  const result = sanitizePersistedResult(persisted.result);
+  const reportSlug =
+    result &&
+    typeof persisted.reportSlug === "string" &&
+    /^[A-Za-z0-9_-]{10,24}$/.test(persisted.reportSlug)
+      ? persisted.reportSlug
+      : null;
+  return {
+    ...current,
+    description:
+      typeof persisted.description === "string"
+        ? persisted.description.slice(0, MAX_INTAKE_CHARS)
+        : "",
+    lines,
+    intakeMeta: sanitizeIntakeMeta(persisted.intakeMeta),
+    result,
+    resultStale: result ? Boolean(persisted.resultStale) || repaired : false,
+    calculatedAt:
+      result && typeof persisted.calculatedAt === "string"
+        ? persisted.calculatedAt
+        : null,
+    reportSlug,
+  } as T;
 }
 
 type PersistedShape = Pick<
@@ -275,29 +639,7 @@ export const useWorkloadStore = create<WorkloadStore>()(
         calculatedAt: state.calculatedAt,
         reportSlug: state.reportSlug,
       }),
-      merge: (persisted, current) => {
-        if (!persisted || typeof persisted !== "object") return current;
-        const saved = persisted as Partial<PersistedShape>;
-        const lines =
-          Array.isArray(saved.lines) && saved.lines.length > 0
-            ? saved.lines
-            : current.lines;
-        const savedResult =
-          saved.result && saved.result.engineVersion === ENGINE_VERSION
-            ? saved.result
-            : null;
-        return {
-          ...current,
-          description:
-            typeof saved.description === "string" ? saved.description : "",
-          lines,
-          intakeMeta: saved.intakeMeta ?? null,
-          result: savedResult,
-          resultStale: savedResult ? Boolean(saved.resultStale) : false,
-          calculatedAt: savedResult ? (saved.calculatedAt ?? null) : null,
-          reportSlug: savedResult ? (saved.reportSlug ?? null) : null,
-        };
-      },
+      merge: mergePersistedState,
     },
   ),
 );

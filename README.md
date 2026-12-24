@@ -4,7 +4,7 @@ TokenTrim is a free, no-login LLM cost analyzer: describe your AI workload in pl
 
 **Deployed URL:** <https://v5pw54av6mp3wrlxbxw4digxxe0qmztv.lambda-url.ap-south-1.on.aws/> (`/analyze` for the analyzer)
 
-> **Deployment status — live, core flow configured.** The URL above is a real AWS Lambda deployment (container image + Lambda Web Adapter + Function URL). Landing, the manual workload editor, **Load example numbers**, the deterministic cost engine, lever chart, per-line breakdown, plain-English intake, PII-free public reports (`/r/[slug]` + OG/Twitter images), lead capture, and client-side draft persistence all run there. Reports, leads, LLM audit rows, per-IP rate limits and the atomic daily budget are stored in Supabase Postgres through its IPv4 transaction pooler (`DATABASE_URL`).
+> **Deployment status — live, core flow configured.** The URL above is a real AWS Lambda deployment (container image + Lambda Web Adapter + Function URL). Landing, the manual workload editor, **Load example numbers**, the deterministic cost engine, lever chart, per-line breakdown, plain-English intake, PII-free public reports (`/r/[slug]` + OG/Twitter images), lead capture, and client-side draft persistence all run there. Saved drafts are validated and repaired against the current catalog on hydration, so a stale or corrupt `localStorage` entry cannot crash the analyzer. Reports, leads, LLM audit rows, per-IP rate limits and the atomic daily budget are stored in Supabase Postgres through its IPv4 transaction pooler (`DATABASE_URL`).
 >
 > Plain-English intake has a complete **AWS Bedrock Claude Sonnet 5.6** provider (`INTAKE_PROVIDER=bedrock`, `global.anthropic.claude-sonnet-5-6`, `ap-south-1`) using the Converse API with JSON-schema structured output and the same $5/day ceiling. The Lambda execution role already carries least-privilege `bedrock:InvokeModel` permission for that inference profile and foundation model, and the path is covered by mocked-SDK tests — **but it is not live yet**: on 2026-12-23 AWS reported the Sonnet 5.6 model agreement as `ERROR: INVALID_PAYMENT_INSTRUMENT` (the account has no valid payment instrument and is unverified), so Converse invocations return `AccessDeniedException`. The live Lambda is therefore still configured with `INTAKE_PROVIDER=openai` against OpenRouter’s `deepseek/deepseek-v4.1-flash-1214` so intake keeps working; switching to Bedrock is a config-only change once AWS accepts a payment instrument. The OpenAI-compatible path also remains the local/test fallback. Resend is not configured on this Lambda yet, so a lead submission is stored and the API returns `emailSent: false` until a verified sender/API key is added; the email path is implemented and covered by tests. The automated tests, local development and the mock-LLM captures below remain credential-free.
 
@@ -48,7 +48,7 @@ pnpm dev                     # http://localhost:3000
 No keys are needed to try the deterministic engine: open `/analyze`, click **Load example numbers**, then **Calculate my savings**. Plain-English intake and share/lead flows need the relevant keys below. In development and tests, missing Postgres/Redis fall back to in-process substitutes; production never does.
 
 ```bash
-pnpm test        # 108 tests in 15 Vitest files, no network or credentials
+pnpm test        # 115 tests in 16 Vitest files, no network or credentials
 pnpm lint
 pnpm typecheck
 pnpm build
