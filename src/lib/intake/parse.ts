@@ -13,9 +13,7 @@ import { MAX_INTAKE_OUTPUT_TOKENS } from "./prompt";
  * Provider model ids used for intake are not part of the cost-engine catalog,
  * but the budget still needs a defensible price. IsoQuant serves DeepSeek V4.1
  * Flash (latest alias `deepseek-v4.1-flash`, revision 1214) at $0.06 input /
- * $0.39 output per 1M tokens; OpenRouter's slash-prefixed ids use DeepSeek's
- * peak list rates; Bedrock Claude Sonnet 5.6 uses the AWS offer rate card
- * (global inference profile $2/$10, regional endpoints +10% = $2.20/$11).
+ * $0.39 output per 1M tokens; its documented aliases bill at the same rates.
  */
 const PROVIDER_INTAKE_PRICING: Record<
   string,
@@ -25,14 +23,6 @@ const PROVIDER_INTAKE_PRICING: Record<
   "deepseek-v4.1-flash-1214": { inputPerM: 0.06, outputPerM: 0.39 },
   "deepseek-v4.1-flash-1017-fast": { inputPerM: 0.06, outputPerM: 0.39 },
   "deepseek-v4.1-flash-1017": { inputPerM: 0.06, outputPerM: 0.39 },
-  "deepseek/deepseek-v4.1-flash": { inputPerM: 0.3, outputPerM: 1.2 },
-  "deepseek/deepseek-v4.1-flash-1214": { inputPerM: 0.3, outputPerM: 1.2 },
-  "global.anthropic.claude-sonnet-5-6": { inputPerM: 2, outputPerM: 10 },
-  "anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
-  "in.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
-  "apac.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
-  "us.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
-  "eu.anthropic.claude-sonnet-5-6": { inputPerM: 2.2, outputPerM: 11 },
 };
 
 /**
@@ -51,38 +41,18 @@ const MAX_KNOWN_INTAKE_PRICING = {
   ),
 };
 
-/**
- * AWS Bedrock accepts inference-profile and foundation-model ARNs as model
- * identifiers. Pricing is keyed by model id, so unwrap those ARNs to their
- * trailing identifier before lookup. Unknown ARN kinds (e.g. application
- * inference profiles) stay unpriced and reserve at the conservative ceiling.
- */
-function canonicalModelId(modelId: string): string {
-  const trimmed = modelId.trim();
-  const match =
-    /^arn:aws[a-z-]*:bedrock:[^:]*:[^:]*:(?:inference-profile|foundation-model)\/(.+)$/.exec(
-      trimmed,
-    );
-  return match ? match[1] : trimmed;
-}
-
 function intakePricing(
   modelId: string,
 ): { inputPerM: number; outputPerM: number } | null {
-  const trimmed = modelId.trim();
-  const canonical = canonicalModelId(trimmed);
-  for (const id of canonical === trimmed ? [trimmed] : [trimmed, canonical]) {
-    const catalogModel = MODELS_BY_ID.get(id);
-    if (catalogModel) {
-      return {
-        inputPerM: catalogModel.pricing.inputPerM,
-        outputPerM: catalogModel.pricing.outputPerM,
-      };
-    }
-    const providerPricing = PROVIDER_INTAKE_PRICING[id];
-    if (providerPricing) return providerPricing;
+  const id = modelId.trim();
+  const catalogModel = MODELS_BY_ID.get(id);
+  if (catalogModel) {
+    return {
+      inputPerM: catalogModel.pricing.inputPerM,
+      outputPerM: catalogModel.pricing.outputPerM,
+    };
   }
-  return null;
+  return PROVIDER_INTAKE_PRICING[id] ?? null;
 }
 
 /**

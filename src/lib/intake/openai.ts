@@ -25,8 +25,8 @@ interface ChatCompletionResponse {
 }
 
 /**
- * One structured-output call to an OpenAI-compatible Chat Completions
- * endpoint (used by the OpenAI provider and any compatible gateway).
+ * One structured-output call to IsoQuant's OpenAI-compatible Chat Completions
+ * endpoint.
  */
 export async function callOpenAICompatibleIntakeModel(
   description: string,

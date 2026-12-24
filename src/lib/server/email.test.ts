@@ -9,12 +9,9 @@ import {
 
 function config(overrides: Partial<ServerConfig> = {}): ServerConfig {
   return {
-    intakeProvider: "openai",
     openaiApiKey: "",
-    openaiBaseUrl: "https://api.openai.com/v1",
-    intakeModel: "gpt-6-luna",
-    bedrockRegion: "ap-south-1",
-    bedrockEndpointUrl: "",
+    openaiBaseUrl: "https://api.isoquant.ai/v1",
+    intakeModel: "deepseek-v4.1-flash",
     llmEnabled: false,
     llmDailyBudgetUsd: 5,
     supabaseUrl: "",

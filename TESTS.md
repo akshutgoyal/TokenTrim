@@ -1,12 +1,12 @@
 # Tests
 
-TokenTrim has **115 automated tests across 16 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process shared-state stand-in and in-process report/lead storage outside production; route tests stub `fetch`, the AWS Bedrock client, environment variables and Resend.
+TokenTrim has **102 automated tests across 14 Vitest files**, all runnable with no network, database or API keys. The suite uses an in-process shared-state stand-in and in-process report/lead storage outside production; route tests stub `fetch`, environment variables and Resend.
 
 ## How to run
 
 ```bash
 pnpm install
-pnpm test                       # run all 115 tests once
+pnpm test                       # run all 102 tests once
 pnpm test:watch                 # watch mode while developing
 pnpm vitest run src/lib/engine/analyze.test.ts   # one file
 pnpm lint && pnpm typecheck && pnpm build         # what CI runs around the tests
@@ -17,8 +17,8 @@ CI is defined in `.github/workflows/ci.yml` and runs **lint → typecheck → te
 Requirements covered by this suite:
 
 - **Cost engine (≥5 tests):** 18 tests in `src/lib/engine/` — `cost.test.ts` (9) and `analyze.test.ts` (9), including the catalog-wide no-double-counting invariant.
-- **LLM output validation (≥2 tests):** 18 dedicated tests across `src/lib/schema/intake.test.ts` (6) and `src/lib/intake/parse.test.ts` (12), plus route tests in `src/app/api/intake/route.test.ts` that exercise non-JSON, schema-invalid and empty-line model responses end to end, and provider-contract tests for both the OpenAI-compatible fallback and AWS Bedrock Converse.
-- **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, Bedrock access-denied/timeout handling, and production fail-closed checks for storage, shared state (Postgres/Redis), and the LLM budget.
+- **LLM output validation (≥2 tests):** 17 dedicated tests across `src/lib/schema/intake.test.ts` (6) and `src/lib/intake/parse.test.ts` (11), plus route tests in `src/app/api/intake/route.test.ts` that exercise non-JSON, schema-invalid and empty-line model responses end to end and cover the IsoQuant/OpenAI-compatible provider contract.
+- **Abuse protection and failure modes:** per-IP rate limits, honeypot, input caps, atomic daily budget, refunds/reconciliation, provider timeout/error handling, and production fail-closed checks for storage, shared state (Postgres/Redis), and the LLM budget.
 - **Client-state reliability:** 7 tests in `src/lib/store/workload-store.test.ts` cover persisted localStorage draft validation, repair/drop of stale or corrupt lines and metadata, stale-result invalidation, and result schema/catalog checks on hydration.
 
 ## Test map
@@ -29,19 +29,17 @@ Requirements covered by this suite:
 | `src/lib/engine/cost.test.ts` | 9 | Token-cost primitives and provider rates |
 | `src/lib/schema/workload.test.ts` | 2 | Workload request schema |
 | `src/lib/schema/intake.test.ts` | 6 | LLM output schema |
-| `src/lib/intake/parse.test.ts` | 12 | LLM parsing, prompt/schema contract, budget math |
-| `src/lib/intake/bedrock.test.ts` | 6 | AWS Bedrock Converse request, usage and error mapping |
+| `src/lib/intake/parse.test.ts` | 11 | LLM parsing, prompt/schema contract, budget math |
 | `src/lib/store/workload-store.test.ts` | 7 | Persisted draft sanitization and store merge |
 | `src/lib/server/rate-limit.test.ts` | 13 | Rate limits, IP hashing, budget guard, storage/Postgres config |
 | `src/lib/server/email.test.ts` | 6 | Email builder and Resend adapter |
 | `src/lib/og/data.test.ts` | 1 | PII-free OG data |
 | `src/lib/format.test.ts` | 3 | Formatting helpers |
 | `src/app/api/reports/route.test.ts` | 7 | Report creation API |
-| `src/app/api/intake/route.test.ts` | 17 | AI intake API, OpenAI-compatible provider contract and abuse/cost guards |
-| `src/app/api/intake/route.bedrock.test.ts` | 6 | AI intake API with Bedrock Claude Sonnet 5.6 (mocked SDK) |
+| `src/app/api/intake/route.test.ts` | 17 | AI intake API, IsoQuant/OpenAI-compatible provider contract and abuse/cost guards |
 | `src/app/api/leads/route.test.ts` | 9 | Lead capture API |
 | `src/lib/examples.test.ts` | 2 | Manual example workload validity |
-| **Total** | **115** | |
+| **Total** | **102** | |
 
 ## Every automated test
 
@@ -91,9 +89,9 @@ Zod contract for LLM output: enum checks, provider/model consistency, inference 
 - accepts an empty lines array so the route can report 'no workload found'
 - validates the intake request description length
 
-### `src/lib/intake/parse.test.ts` — 12 tests
+### `src/lib/intake/parse.test.ts` — 11 tests
 
-LLM output parsing and the strict structured-output contract: fenced JSON, normalization, malformed/out-of-range output, line cap, JSON Schema strict-mode invariants, prompt catalog coverage, and worst-case/actual intake cost math for catalog, gateway, unknown and Bedrock Sonnet 5.6 models (including ARN forms).
+LLM output parsing and the strict structured-output contract: fenced JSON, normalization, malformed/out-of-range output, line cap, JSON Schema strict-mode invariants, prompt catalog coverage, and worst-case/actual intake cost math for catalog, IsoQuant and unknown models.
 
 - parses fenced JSON and normalizes labels, summary and assumptions
 - omits empty label and summary strings instead of keeping blank text
@@ -104,20 +102,8 @@ LLM output parsing and the strict structured-output contract: fenced JSON, norma
 - system prompt lists every catalog model and provider, and caps user input
 - estimates worst-case cost from catalog pricing and the output cap
 - reserves the highest published rate for unknown models so they cannot under-reserve
-- prices known gateway intake models (OpenRouter DeepSeek and IsoQuant DeepSeek V4.1 Flash) so budget reconciliation stays accurate
-- prices Bedrock Claude Sonnet 5.6 intake models, including the regional premium and inference-profile/foundation-model ARNs
+- prices IsoQuant DeepSeek V4.1 Flash intake models so budget reconciliation stays accurate
 - reconciles against provider-reported token usage
-
-### `src/lib/intake/bedrock.test.ts` — 6 tests
-
-AWS Bedrock Converse provider contract with a fake SDK client: fixed prompt and JSON-schema `outputConfig`, user-message cap, usage mapping, empty responses, HTTP-status preservation, and timeout/network error mapping.
-
-- sends the fixed prompt, strict JSON schema and capped output via Converse, then maps usage
-- caps the user message and accepts extra non-text content blocks
-- maps provider-reported missing usage to null tokens so the route keeps the worst-case reserve
-- throws an empty-response ai_error when the model returns no text
-- preserves the AWS HTTP status in ai_error without leaking provider details
-- maps network errors to ai_error and aborts/timeouts to ai_timeout
 
 ### `src/lib/server/rate-limit.test.ts` — 13 tests
 
@@ -195,17 +181,6 @@ Presentation helpers for USD, per-request prices, percentages and compact counts
 - returns 504 ai_timeout and refunds the reservation when the provider times out
 - treats an empty provider completion as ai_error and refunds
 - keeps the full reservation when the provider reports no token usage
-
-### `src/app/api/intake/route.bedrock.test.ts` — 6 tests
-
-`POST /api/intake` route with the AWS Bedrock SDK mocked: Converse contract, model/region defaults, Sonnet 5.6 cost reconciliation, access-denied refunds, timeout handling, and provider toggles/budget guard.
-
-- calls Converse with the strict schema, returns validated lines and reconciles Sonnet 5.6 cost
-- defaults to global Sonnet 5.6 and ap-south-1 without requiring an OpenAI key
-- accepts an inference-profile ARN in BEDROCK_MODEL_ID and still reconciles at published rates
-- returns 502 ai_error, logs the provider failure and refunds the reservation when Bedrock denies access
-- returns 504 ai_timeout and refunds the reservation when Bedrock times out
-- honours LLM_ENABLED=false and the daily budget guard before calling Bedrock
 
 ### `src/lib/store/workload-store.test.ts` — 7 tests
 

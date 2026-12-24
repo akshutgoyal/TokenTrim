@@ -6,7 +6,7 @@ TokenTrim is a free, no-login LLM cost analyzer: describe your AI workload in pl
 
 > **Deployment status — live, core flow configured.** The URL above is a real AWS Lambda deployment (container image + Lambda Web Adapter + Function URL). Landing, the manual workload editor, **Load example numbers**, the deterministic cost engine, lever chart, per-line breakdown, plain-English intake, PII-free public reports (`/r/[slug]` + OG/Twitter images), lead capture, and client-side draft persistence all run there. Saved drafts are validated and repaired against the current catalog on hydration, so a stale or corrupt `localStorage` entry cannot crash the analyzer. Reports, leads, LLM audit rows, per-IP rate limits and the atomic daily budget are stored in Supabase Postgres through its IPv4 transaction pooler (`DATABASE_URL`).
 >
-> Plain-English intake runs on **IsoQuant** (`https://api.isoquant.ai/v1`, model `deepseek-v4.1-flash`, the latest alias currently serving revision 1214) through the OpenAI-compatible provider (`INTAKE_PROVIDER=openai`) with a server-side API key. This deployment is **IsoQuant-only**; Amazon Bedrock is skipped (the optional Bedrock provider remains dormant in code and is not configured). Resend is not configured on this Lambda yet, so a lead submission is stored and the API returns `emailSent: false` until a verified sender/API key is added; the email path is implemented and covered by tests. The automated tests, local development and the mock-LLM captures below remain credential-free.
+> Plain-English intake runs on **IsoQuant** (`https://api.isoquant.ai/v1`, model `deepseek-v4.1-flash`, the latest alias currently serving revision 1214) through the OpenAI-compatible Chat Completions API with a server-side API key. The provider implementation is **IsoQuant-only**. Resend is not configured on this Lambda yet, so a lead submission is stored and the API returns `emailSent: false` until a verified sender/API key is added; the email path is implemented and covered by tests. The automated tests, local development and the mock-LLM captures below remain credential-free.
 
 **Lighthouse mobile on the deployed URL** (Lighthouse 13.9.1, two runs each; full results and reproduction steps in [`docs/LIGHTHOUSE.md`](docs/LIGHTHOUSE.md)):
 
@@ -48,7 +48,7 @@ pnpm dev                     # http://localhost:3000
 No keys are needed to try the deterministic engine: open `/analyze`, click **Load example numbers**, then **Calculate my savings**. Plain-English intake and share/lead flows need the relevant keys below. In development and tests, missing Postgres/Redis fall back to in-process substitutes; production never does.
 
 ```bash
-pnpm test        # 115 tests in 16 Vitest files, no network or credentials
+pnpm test        # 102 tests in 14 Vitest files, no network or credentials
 pnpm lint
 pnpm typecheck
 pnpm build
@@ -60,10 +60,9 @@ pnpm start       # serve the production build
 | Variable | Needed for | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | Public URLs, canonical tags, OG images, report links | Set to the public origin; static metadata and OG routes bake it in at build time. |
-| `INTAKE_PROVIDER` | Plain-English intake | `openai` (default) for any OpenAI-compatible endpoint; the live Lambda uses this with IsoQuant. Without a configured provider, intake returns a clear fallback to the manual form. (The dormant optional Bedrock provider is not configured in this deployment.) |
-| `OPENAI_API_KEY` | OpenAI-compatible intake | Bearer key for the configured endpoint (the live Lambda uses an IsoQuant key). Only used when `INTAKE_PROVIDER=openai`. Without it, intake returns a clear fallback to the manual form. |
-| `OPENAI_BASE_URL` | OpenAI-compatible intake | Defaults to the OpenAI API; point at a compatible gateway or local mock. The live Lambda points at `https://api.isoquant.ai/v1`. |
-| `INTAKE_MODEL` | OpenAI-compatible intake | Structured-output model name; defaults to `gpt-6-luna`. The live Lambda uses `deepseek-v4.1-flash` (IsoQuant's latest alias, serving revision 1214). |
+| `OPENAI_API_KEY` | IsoQuant intake | Bearer IsoQuant API key, held server-side. Without it, intake returns a clear fallback to the manual form. |
+| `OPENAI_BASE_URL` | IsoQuant intake | OpenAI-compatible endpoint; defaults to `https://api.isoquant.ai/v1` (override for a local mock or compatible endpoint). |
+| `INTAKE_MODEL` | IsoQuant intake | Structured-output model name; defaults to `deepseek-v4.1-flash` (IsoQuant's latest alias, serving revision 1214). |
 | `LLM_ENABLED` | Plain-English intake | Set `false` to switch intake off without removing keys. |
 | `LLM_DAILY_BUDGET_USD` | Daily LLM cap | Defaults to 5; the app refuses values above the hard $5/day ceiling. |
 | `DATABASE_URL` | Postgres storage + shared rate-limit/budget counters | **Required in production** unless using Supabase REST *and* Upstash. Prefer the IPv4 transaction-pooler URL (port 6543) on serverless hosts like Lambda. Run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) first. `SUPABASE_DB_URL` is also accepted. |
@@ -77,7 +76,7 @@ pnpm start       # serve the production build
 1. Create a Supabase Postgres project and run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) in its SQL editor. It is idempotent and creates `reports`, `leads`, `llm_calls` and `shared_counters`, all with RLS enabled and no anon policies.
 2. Set `DATABASE_URL` to the project's transaction-pooler URL (IPv4, port 6543) — it backs storage, per-IP limits and the atomic worst-case-then-reconcile $5/day LLM budget. Alternatively use Supabase REST (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`) for storage and Upstash Redis REST for shared state.
 3. Verify a sending domain in Resend, set `RESEND_API_KEY` / `EMAIL_FROM`, and choose the internal `LEAD_NOTIFY_EMAIL` if you want BCC notifications.
-4. Configure the OpenAI-compatible intake endpoint: set `INTAKE_PROVIDER=openai`, `OPENAI_BASE_URL=https://api.isoquant.ai/v1`, `INTAKE_MODEL=deepseek-v4.1-flash` and `OPENAI_API_KEY` (IsoQuant-only for this deployment).
+4. Configure IsoQuant intake: set `OPENAI_API_KEY`, `OPENAI_BASE_URL=https://api.isoquant.ai/v1` and `INTAKE_MODEL=deepseek-v4.1-flash` (the provider implementation is IsoQuant-only).
 5. Set the variables on your host (for the current deployment, on the Lambda function), generate a random `IP_HASH_SALT`, and set `NEXT_PUBLIC_SITE_URL` before building.
 
 ## Deploy

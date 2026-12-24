@@ -47,8 +47,7 @@ RULES
 12. If the description contains no LLM workload at all (for example a greeting or an unrelated question), return an empty lines array and a short summary saying what is missing.`;
 
 /**
- * Strict JSON Schema for structured outputs (OpenAI strict mode and Bedrock
- * Converse `outputConfig.textFormat`).
+ * Strict JSON Schema for structured outputs (IsoQuant / OpenAI strict mode).
  *
  * Kept to the strict-mode subset (no minimum/maximum/minLength, every property
  * required, additionalProperties false). Range and cross-field checks happen

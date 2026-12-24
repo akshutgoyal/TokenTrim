@@ -84,12 +84,8 @@ const VALID_BODY = { description: "A support chatbot on GPT with about 40k chats
 beforeEach(() => {
   resetMemoryRedis();
   resetMemoryStorage();
-  vi.stubEnv("INTAKE_PROVIDER", "");
-  vi.stubEnv("BEDROCK_MODEL_ID", "");
-  vi.stubEnv("BEDROCK_REGION", "");
-  vi.stubEnv("BEDROCK_ENDPOINT_URL", "");
   vi.stubEnv("OPENAI_API_KEY", "sk-test-key");
-  vi.stubEnv("OPENAI_BASE_URL", "https://api.openai.com/v1");
+  vi.stubEnv("OPENAI_BASE_URL", "https://api.isoquant.ai/v1");
   vi.stubEnv("INTAKE_MODEL", MODEL);
   vi.stubEnv("LLM_ENABLED", "true");
   vi.stubEnv("LLM_DAILY_BUDGET_USD", "5");
@@ -131,7 +127,7 @@ describe("POST /api/intake — success path and provider contract", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(url).toBe("https://api.isoquant.ai/v1/chat/completions");
     expect(init?.method).toBe("POST");
     const headers = init?.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer sk-test-key");

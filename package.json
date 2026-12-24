@@ -12,7 +12,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1194.0",
     "@supabase/supabase-js": "^2.120.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",

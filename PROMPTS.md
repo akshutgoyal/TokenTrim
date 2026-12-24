@@ -9,7 +9,7 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 | Setting | Value | Why |
 | --- | --- | --- |
 | Endpoint | `POST {OPENAI_BASE_URL}/chat/completions` (live: `https://api.isoquant.ai/v1/chat/completions`) | OpenAI-compatible Chat Completions, server-only; the live deployment is IsoQuant-only. |
-| Model | `INTAKE_MODEL` (live: `deepseek-v4.1-flash`; default: `gpt-6-luna`) | IsoQuant's latest DeepSeek V4.1 Flash alias, currently serving revision 1214; budget-priced at $0.06 in / $0.39 out per 1M tokens (checked 2026-12-24). |
+| Model | `INTAKE_MODEL` (default and live: `deepseek-v4.1-flash`) | IsoQuant's latest DeepSeek V4.1 Flash alias, currently serving revision 1214; budget-priced at $0.06 in / $0.39 out per 1M tokens (checked 2026-12-24). |
 | System message | Full prompt below | Fixed in code; users cannot edit it. |
 | User message | `description.trim().slice(0, 2000)` | Only the capped textarea is sent; no history, email, IP or form state. |
 | Structured output | `response_format: { type: "json_schema", json_schema: { strict: true, schema } }` | IsoQuant enforces the closed schema at sampling time. |
@@ -18,7 +18,7 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 | Retries | None | One user click = at most one provider request. A retry doubles cost and latency; the manual form is the recovery path. |
 | Sampling | `temperature` omitted | Uses the gateway default; correctness still comes from Zod validation. |
 
-**Current deployment status (checked 2026-12-24):** the live Lambda sets `INTAKE_PROVIDER=openai` against **IsoQuant** (`https://api.isoquant.ai/v1`, `deepseek-v4.1-flash`, latest alias serving revision 1214) with a server-side key. This deployment is IsoQuant-only; Amazon Bedrock is skipped, and the optional Bedrock provider in code is dormant and unconfigured. Local development and tests use injected fakes.
+**Current deployment status (checked 2026-12-24):** intake calls **IsoQuant** (`https://api.isoquant.ai/v1`, `deepseek-v4.1-flash`, latest alias serving revision 1214) with a server-side key. The provider implementation is IsoQuant-only. Local development and tests use injected fakes.
 
 ## System prompt (verbatim, as assembled at runtime)
 
