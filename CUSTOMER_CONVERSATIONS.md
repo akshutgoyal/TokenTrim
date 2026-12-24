@@ -1,6 +1,6 @@
 # Customer Conversations
 
-> **3 OF 3 REAL CONVERSATIONS RECORDED — VERIFY QUOTES IN CONVERSATIONS 2–3.** The brief requires notes from **three real conversations** (10–15 minutes each) with people who pay for LLM APIs: developers, founders, or engineering leads. Conversations 1–3 below are based on real chats. Conversations 2 and 3 were supplied with “Illustrative direct quotes”; confirm those quoted lines are verbatim from the chats (or replace them with exact wording) before submitting, since the brief requires verbatim direct quotes. Do not invent quotes or people.
+> **3 OF 3 REAL CONVERSATIONS RECORDED.** The brief requires notes from **three real conversations** (10–15 minutes each) with people who pay for LLM APIs: developers, founders, or engineering leads. Conversations 1–3 below are based on real chats, and the direct quotes in Conversations 2 and 3 were confirmed verbatim on 2026-12-24. Do not invent quotes or people.
 
 ## Conversation 1 — Zevoid
 - **Role:** Developer & Founder of Interchat
