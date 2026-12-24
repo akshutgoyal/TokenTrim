@@ -112,6 +112,7 @@ Or run `pnpm build` followed by `docker build -t tokentrim . && docker run -p 30
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — diagrams, data flow, stack rationale, cost/latency bounds, 10k reports/day changes
+- [`DEVLOG.md`](DEVLOG.md) — honest chronological engineering journal with real commit timestamps, fixes, verification and gaps
 - [`BUILD_LOG.md`](BUILD_LOG.md) — daily log across the six-day window
 - [`RETRO.md`](RETRO.md) — hardest bug, reversed decision, prompt evolution, AI tools, self-ratings
 - [`TESTS.md`](TESTS.md) — every test file, coverage summary, and commands
