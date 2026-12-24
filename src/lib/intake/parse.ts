@@ -11,14 +11,20 @@ import { MAX_INTAKE_OUTPUT_TOKENS } from "./prompt";
 
 /**
  * Provider model ids used for intake are not part of the cost-engine catalog,
- * but the budget still needs a defensible price. Gateway models use DeepSeek's
- * official peak list rates; Bedrock Claude Sonnet 5.6 uses the AWS offer rate
- * card (global inference profile $2/$10, regional endpoints +10% = $2.20/$11).
+ * but the budget still needs a defensible price. IsoQuant serves DeepSeek V4.1
+ * Flash (latest alias `deepseek-v4.1-flash`, revision 1214) at $0.06 input /
+ * $0.39 output per 1M tokens; OpenRouter's slash-prefixed ids use DeepSeek's
+ * peak list rates; Bedrock Claude Sonnet 5.6 uses the AWS offer rate card
+ * (global inference profile $2/$10, regional endpoints +10% = $2.20/$11).
  */
 const PROVIDER_INTAKE_PRICING: Record<
   string,
   { inputPerM: number; outputPerM: number }
 > = {
+  "deepseek-v4.1-flash": { inputPerM: 0.06, outputPerM: 0.39 },
+  "deepseek-v4.1-flash-1214": { inputPerM: 0.06, outputPerM: 0.39 },
+  "deepseek-v4.1-flash-1017-fast": { inputPerM: 0.06, outputPerM: 0.39 },
+  "deepseek-v4.1-flash-1017": { inputPerM: 0.06, outputPerM: 0.39 },
   "deepseek/deepseek-v4.1-flash": { inputPerM: 0.3, outputPerM: 1.2 },
   "deepseek/deepseek-v4.1-flash-1214": { inputPerM: 0.3, outputPerM: 1.2 },
   "global.anthropic.claude-sonnet-5-6": { inputPerM: 2, outputPerM: 10 },

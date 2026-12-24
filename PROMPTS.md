@@ -8,8 +8,8 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Endpoint | AWS Bedrock Converse (`bedrock-runtime`, `BEDROCK_REGION` default `ap-south-1`) | Preferred provider: AWS SDK v3 `ConverseCommand`, server-only. `INTAKE_PROVIDER=openai` keeps the OpenAI-compatible `POST {OPENAI_BASE_URL}/chat/completions` fallback, and is what the live Lambda uses until the AWS billing block clears. |
-| Model | `BEDROCK_MODEL_ID` (default `global.anthropic.claude-sonnet-5-6`) | Claude Sonnet 5.6 on the global inference profile from `ap-south-1`; budget prices $2 in / $10 out per 1M tokens (AWS offer rate card, checked 2026-12-22). The OpenAI fallback uses `INTAKE_MODEL` (default `gpt-6-luna`). |
+| Endpoint | AWS Bedrock Converse (`bedrock-runtime`, `BEDROCK_REGION` default `ap-south-1`) | AWS SDK v3 `ConverseCommand`, server-only. `INTAKE_PROVIDER=openai` uses the OpenAI-compatible `POST {OPENAI_BASE_URL}/chat/completions` path, which is live with IsoQuant (`https://api.isoquant.ai/v1`) while the AWS billing block remains. |
+| Model | `BEDROCK_MODEL_ID` (default `global.anthropic.claude-sonnet-5-6`) | Claude Sonnet 5.6 on the global inference profile from `ap-south-1`; budget prices $2 in / $10 out per 1M tokens (AWS offer rate card, checked 2026-12-22). The OpenAI-compatible path uses `INTAKE_MODEL` (default `gpt-6-luna`; live deployment `deepseek-v4.1-flash`, budget-priced at IsoQuant's $0.06 in / $0.39 out per 1M tokens, checked 2026-12-24). |
 | System message | Full prompt below | Fixed in code; users cannot edit it. |
 | User message | `description.trim().slice(0, 2000)` | Only the capped textarea is sent; no history, email, IP or form state. |
 | Structured output | Converse `outputConfig.textFormat: { type: "json_schema", structure: { jsonSchema: { name: "workload_extraction", schema: JSON.stringify(INTAKE_JSON_SCHEMA) } } }` | Provider enforces the closed schema at sampling time. The OpenAI fallback sends `response_format: { type: "json_schema", json_schema: { strict: true, schema } }`. |
@@ -18,7 +18,7 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 | Retries | None (`maxAttempts: 1`) | One user click = at most one provider request. A retry doubles cost and latency; the manual form is the recovery path. |
 | Sampling | Converse `temperature: 0` | Deterministic extraction; correctness still comes from Zod validation. The OpenAI fallback omits `temperature` for gateway compatibility. |
 
-With `INTAKE_PROVIDER=bedrock`, the Lambda execution role's `bedrock:InvokeModel` permission covers the global Sonnet 5.6 inference profile and foundation model, so no provider API key is stored in the function environment. **Current deployment status (checked 2026-12-23):** the Sonnet 5.6 model agreement is `ERROR: INVALID_PAYMENT_INSTRUMENT` because the AWS account lacks a valid payment instrument, so the live Lambda still sets `INTAKE_PROVIDER=openai` against OpenRouter and keeps intake working. Local development and tests use injected fakes for both providers.
+With `INTAKE_PROVIDER=bedrock`, the Lambda execution role's `bedrock:InvokeModel` permission covers the global Sonnet 5.6 inference profile and foundation model, so no provider API key is stored in the function environment. **Current deployment status (checked 2026-12-24):** the Sonnet 5.6 model agreement is `ERROR: INVALID_PAYMENT_INSTRUMENT` because the AWS account lacks a valid payment instrument, so the live Lambda sets `INTAKE_PROVIDER=openai` against **IsoQuant** (`https://api.isoquant.ai/v1`, `deepseek-v4.1-flash`, latest alias serving revision 1214) and keeps intake working. Local development and tests use injected fakes for both providers.
 
 ## System prompt (verbatim, as assembled at runtime)
 

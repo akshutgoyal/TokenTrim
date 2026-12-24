@@ -104,7 +104,7 @@ LLM output parsing and the strict structured-output contract: fenced JSON, norma
 - system prompt lists every catalog model and provider, and caps user input
 - estimates worst-case cost from catalog pricing and the output cap
 - reserves the highest published rate for unknown models so they cannot under-reserve
-- prices known gateway intake models so budget reconciliation stays accurate
+- prices known gateway intake models (OpenRouter DeepSeek and IsoQuant DeepSeek V4.1 Flash) so budget reconciliation stays accurate
 - prices Bedrock Claude Sonnet 5.6 intake models, including the regional premium and inference-profile/foundation-model ARNs
 - reconciles against provider-reported token usage
 

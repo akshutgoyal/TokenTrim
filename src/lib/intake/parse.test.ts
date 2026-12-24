@@ -285,7 +285,7 @@ describe("LLM cost reservation math", () => {
     expect(actualIntakeCostUsd("mystery-model", 1000, 500)).toBeNull();
   });
 
-  it("prices known gateway intake models so budget reconciliation stays accurate", () => {
+  it("prices known gateway intake models (OpenRouter and IsoQuant) so budget reconciliation stays accurate", () => {
     const short = estimateWorstCaseUsd(6000, 100, "deepseek/deepseek-v4.1-flash-1214");
     const long = estimateWorstCaseUsd(6000, 1900, "deepseek/deepseek-v4.1-flash-1214");
     expect(short).toBeGreaterThan(0);
@@ -297,6 +297,26 @@ describe("LLM cost reservation math", () => {
     expect(
       actualIntakeCostUsd("deepseek/deepseek-v4.1-flash-1214", 2000, null),
     ).toBeNull();
+
+    // IsoQuant's latest alias and its documented aliases all bill at
+    // $0.06 input / $0.39 output per 1M tokens.
+    for (const model of [
+      "deepseek-v4.1-flash",
+      "deepseek-v4.1-flash-1214",
+      "deepseek-v4.1-flash-1017-fast",
+      "deepseek-v4.1-flash-1017",
+    ]) {
+      expect(actualIntakeCostUsd(model, 2000, 500)).toBeCloseTo(
+        (2000 * 0.06 + 500 * 0.39) / 1_000_000,
+        12,
+      );
+      expect(actualIntakeCostUsd(model, 2000, null)).toBeNull();
+    }
+    const isoShort = estimateWorstCaseUsd(6000, 100, "deepseek-v4.1-flash");
+    const isoLong = estimateWorstCaseUsd(6000, 1900, "deepseek-v4.1-flash");
+    expect(isoLong).toBeGreaterThan(isoShort);
+    expect(isoLong).toBeGreaterThan(0);
+    expect(isoShort).toBeLessThan(short);
   });
 
   it("prices Bedrock Claude Sonnet 5.6 intake models, including the regional premium", () => {
