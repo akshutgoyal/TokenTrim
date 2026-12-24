@@ -1,24 +1,24 @@
 # Customer Conversations
 
-> **UNFILLED TEMPLATE — DO NOT SUBMIT AS-IS.** The brief requires notes from **three real conversations** (10–15 minutes each) with people who pay for LLM APIs: developers, founders, or engineering leads. No real interviews have been conducted yet, and I will not invent quotes or people. Replace this template with real notes before the deadline. Each conversation must be 150–300 words and include name or initials, role, company stage, approximate monthly LLM spend, 3+ direct quotes, the most surprising thing they said, and what it changed in the product.
+> **PARTIAL — 1 OF 3 REAL CONVERSATIONS RECORDED. DO NOT SUBMIT AS-IS.** The brief requires notes from **three real conversations** (10–15 minutes each) with people who pay for LLM APIs: developers, founders, or engineering leads. Conversation 1 below is based on a real Discord conversation on 2026-12-22; Conversations 2 and 3 are still explicit placeholders. Replace the remaining placeholders with real notes before the deadline. Do not invent quotes or people.
 
-## Conversation 1 — [initials or name]
-- **Role:** [job title]
-- **Company stage:** [e.g., seed-stage B2B SaaS, 12 people]
-- **Approximate monthly LLM spend:** [$X/month or range]
-- **How we talked / date:** [10–15 minute call or chat, YYYY-MM-DD]
+## Conversation 1 — Zevoid
+- **Role:** Developer & Founder of Interchat
+- **Company stage:** Initial stage of building
+- **Approximate monthly LLM spend:** $50/month
+- **How we talked / date:** Discord, 2026-12-22
 
 **Notes (150–300 words):**
-[Replace with what they actually said about their LLM workload, models, volume, cost surprises, who owns the bill, what they have tried, and what they would or would not use.]
+Zevoid is a developer and the founder of Interchat, currently in the initial stage of building the Discord bot. They use Claude Pro, ChatGPT Plus, a Gemini Pro student subscription, and OpenCode Go, and estimate roughly $50/month in LLM spend, paid by the owner. They said they usually spend billions of tokens monthly building and improving Interchat. Costs and billing feel good when providers give enough usage multipliers, but they feel stuck when usage is actually reduced, citing ChatGPT as an example. They prefer using Opus 5.5 and Astra 6.3 as orchestrators while DeepSeek and Gemini do the actual work. To reduce spend, they compact conversations and keep a proper folder structure with all needed data in compact form so the model can refer to it instead of re-reading the whole conversation. They are willing to use platforms that reduce their LLM bills, but are sceptical about the privacy of their data. They previously used the CommandCode provider and said they prefer the privacy of their personal and work-related files. They also said the actual amount of work keeps getting reduced due to repetitive reductions in multipliers, and raised a concern that CommandCode was collecting details and footprinting their system.
 
 **Direct quotes:**
-- “[verbatim quote]”
-- “[verbatim quote]”
-- “[verbatim quote]”
+- "ive been using different models but as far the best seems to be claude"
+- "used commandcode provider previously but i prefer privacy of my personal and work related files"
+- "the actual ammount of work keeps getting reduced due to the repetitive reduction in multipliers"
 
-**Most surprising thing they said:** [one sentence]
+**Most surprising thing they said:** They alleged that CommandCode, a provider they had used previously, had been collecting their details and footprinting their system.
 
-**What it changed in the product:** [one concrete change or decision, or “nothing yet” with reason]
+**What it changed in the product:** Pricing/catalog was corrected.
 
 ## Conversation 2 — [initials or name]
 - **Role:** [job title]

@@ -118,5 +118,5 @@ Or run `pnpm build` followed by `docker build -t tokentrim . && docker run -p 30
 - [`PROMPTS.md`](PROMPTS.md) — verbatim intake prompt, JSON schema, and failed prompt iterations
 - [`MODEL_TIERS.md`](MODEL_TIERS.md) and [`PRICING_SOURCES.md`](PRICING_SOURCES.md) — tier evidence and dated price sources
 - [`LANDING_COPY.md`](LANDING_COPY.md), [`GTM.md`](GTM.md), [`UNIT_ECONOMICS.md`](UNIT_ECONOMICS.md), [`METRICS.md`](METRICS.md) — copy, go-to-market, unit economics, and metrics
-- [`CUSTOMER_CONVERSATIONS.md`](CUSTOMER_CONVERSATIONS.md) — template for the three required real interviews; **not yet filled** (no interviews have happened yet and none will be invented)
+- [`CUSTOMER_CONVERSATIONS.md`](CUSTOMER_CONVERSATIONS.md) — one real conversation recorded (Zevoid, 2026-12-22) and two remaining placeholders; **not yet complete** and nothing will be invented
 - [`docs/LIGHTHOUSE.md`](docs/LIGHTHOUSE.md) — deployed mobile Lighthouse results and fixes
