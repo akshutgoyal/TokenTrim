@@ -8,17 +8,17 @@ The prompt lives in `src/lib/intake/prompt.ts`; validation lives in `src/lib/int
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Endpoint | AWS Bedrock Converse (`bedrock-runtime`, `BEDROCK_REGION` default `ap-south-1`) | AWS SDK v3 `ConverseCommand`, server-only. `INTAKE_PROVIDER=openai` uses the OpenAI-compatible `POST {OPENAI_BASE_URL}/chat/completions` path, which is live with IsoQuant (`https://api.isoquant.ai/v1`) while the AWS billing block remains. |
-| Model | `BEDROCK_MODEL_ID` (default `global.anthropic.claude-sonnet-5-6`) | Claude Sonnet 5.6 on the global inference profile from `ap-south-1`; budget prices $2 in / $10 out per 1M tokens (AWS offer rate card, checked 2026-12-22). The OpenAI-compatible path uses `INTAKE_MODEL` (default `gpt-6-luna`; live deployment `deepseek-v4.1-flash`, budget-priced at IsoQuant's $0.06 in / $0.39 out per 1M tokens, checked 2026-12-24). |
+| Endpoint | `POST {OPENAI_BASE_URL}/chat/completions` (live: `https://api.isoquant.ai/v1/chat/completions`) | OpenAI-compatible Chat Completions, server-only; the live deployment is IsoQuant-only. |
+| Model | `INTAKE_MODEL` (live: `deepseek-v4.1-flash`; default: `gpt-6-luna`) | IsoQuant's latest DeepSeek V4.1 Flash alias, currently serving revision 1214; budget-priced at $0.06 in / $0.39 out per 1M tokens (checked 2026-12-24). |
 | System message | Full prompt below | Fixed in code; users cannot edit it. |
 | User message | `description.trim().slice(0, 2000)` | Only the capped textarea is sent; no history, email, IP or form state. |
-| Structured output | Converse `outputConfig.textFormat: { type: "json_schema", structure: { jsonSchema: { name: "workload_extraction", schema: JSON.stringify(INTAKE_JSON_SCHEMA) } } }` | Provider enforces the closed schema at sampling time. The OpenAI fallback sends `response_format: { type: "json_schema", json_schema: { strict: true, schema } }`. |
-| Output cap | `inferenceConfig.maxTokens: 2500` (OpenAI fallback: `max_completion_tokens: 2500`) | Bounds latency and worst-case cost; the $5/day budget reserves the full cap before the call. |
-| Timeout | 20 seconds via `AbortSignal.timeout` passed to the SDK/`fetch` call | A slow provider cannot hold the invocation open; the UI falls back to the manual form. |
-| Retries | None (`maxAttempts: 1`) | One user click = at most one provider request. A retry doubles cost and latency; the manual form is the recovery path. |
-| Sampling | Converse `temperature: 0` | Deterministic extraction; correctness still comes from Zod validation. The OpenAI fallback omits `temperature` for gateway compatibility. |
+| Structured output | `response_format: { type: "json_schema", json_schema: { strict: true, schema } }` | IsoQuant enforces the closed schema at sampling time. |
+| Output cap | `max_completion_tokens: 2500` | Bounds latency and worst-case cost; the $5/day budget reserves the full cap before the call. |
+| Timeout | 20 seconds via `AbortSignal.timeout` passed to `fetch` | A slow provider cannot hold the invocation open; the UI falls back to the manual form. |
+| Retries | None | One user click = at most one provider request. A retry doubles cost and latency; the manual form is the recovery path. |
+| Sampling | `temperature` omitted | Uses the gateway default; correctness still comes from Zod validation. |
 
-With `INTAKE_PROVIDER=bedrock`, the Lambda execution role's `bedrock:InvokeModel` permission covers the global Sonnet 5.6 inference profile and foundation model, so no provider API key is stored in the function environment. **Current deployment status (checked 2026-12-24):** the Sonnet 5.6 model agreement is `ERROR: INVALID_PAYMENT_INSTRUMENT` because the AWS account lacks a valid payment instrument, so the live Lambda sets `INTAKE_PROVIDER=openai` against **IsoQuant** (`https://api.isoquant.ai/v1`, `deepseek-v4.1-flash`, latest alias serving revision 1214) and keeps intake working. Local development and tests use injected fakes for both providers.
+**Current deployment status (checked 2026-12-24):** the live Lambda sets `INTAKE_PROVIDER=openai` against **IsoQuant** (`https://api.isoquant.ai/v1`, `deepseek-v4.1-flash`, latest alias serving revision 1214) with a server-side key. This deployment is IsoQuant-only; Amazon Bedrock is skipped, and the optional Bedrock provider in code is dormant and unconfigured. Local development and tests use injected fakes.
 
 ## System prompt (verbatim, as assembled at runtime)
 
